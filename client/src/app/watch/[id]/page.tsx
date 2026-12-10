@@ -1,6 +1,6 @@
 "use client"
 
-import { use, useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import Comments from "@/components/Comment";
 import RelatedVideos from "@/components/Relatedvideo";
 import VideoPlayer from "@/components/Videoplayer";
@@ -26,7 +26,7 @@ interface PageProps {
     params: Promise<{ id: string }>;
 }
 
-export default function Page({ params }: PageProps) {
+function WatchPageContent({ params }: PageProps) {
     const { id } = use(params);
     const { user } = useAuth();
 
@@ -34,10 +34,9 @@ export default function Page({ params }: PageProps) {
     const [video, setVideo] = useState<Video | null>(null);
     const [loading, setLoading] = useState(true);
 
-    // Prevent duplicate history requests in development Strict Mode
     const historyRequestRef = useRef<string | null>(null);
 
-    // Fetch all videos and find the selected video
+    // Fetch videos
     useEffect(() => {
         const fetchVideos = async () => {
             try {
@@ -65,7 +64,7 @@ export default function Page({ params }: PageProps) {
         fetchVideos();
     }, [id]);
 
-    // Save video to watch history
+    // Save video to history
     useEffect(() => {
         if (!video || !user?._id) return;
 
@@ -82,8 +81,6 @@ export default function Page({ params }: PageProps) {
                 });
             } catch (error) {
                 console.error("Save History Error:", error);
-
-                // Allow another attempt if the request fails
                 historyRequestRef.current = null;
             }
         };
@@ -108,7 +105,7 @@ export default function Page({ params }: PageProps) {
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
                 <div className="min-w-0 space-y-4">
                     <VideoPlayer video={video} />
-                    {video && <Videoinfo video={video} />}
+                    <Videoinfo video={video} />
                     <Comments videoId={id} />
                 </div>
 
@@ -117,5 +114,13 @@ export default function Page({ params }: PageProps) {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function Page({ params }: PageProps) {
+    return (
+        <Suspense fallback={<div className="p-6">Loading video...</div>}>
+            <WatchPageContent params={params} />
+        </Suspense>
     );
 }
