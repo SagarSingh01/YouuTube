@@ -2,6 +2,10 @@
 
 YouuTube is a responsive video sharing application built as a MERN and Next.js project. Viewers can discover videos, follow channels, save a watch history, and interact with creators. Creators can publish videos to their channels, while account, comments, downloads, and membership tools are available in the same interface.
 
+## Project status and affiliation
+
+YouuTube is an independently built, unofficial YouTube-inspired clone for learning and demonstration. It is not affiliated with, endorsed by, or sponsored by YouTube or Google. YouTube names, logos, and other brand marks belong to their respective owners. This project does not claim to be an official YouTube service.
+
 ## Features
 
 - Firebase Google sign-in with a persistent browser session and server-side Firebase token verification.
@@ -104,4 +108,4 @@ server/   Express API, database models, uploads, and integrations
 
 ## License
 
-No project license has been declared yet. Add a `LICENSE` file before publishing if you want to grant others permission to use, modify, or distribute this code. Sample media and third-party services retain their own terms and licenses.
+No software license has been added to this repository. GitHub explains that without a license, default copyright applies and the author retains rights to the source code; public repositories can still be viewed and forked under GitHub's terms. See [GitHub's licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository). Sample media and third-party services retain their own terms and licenses.
