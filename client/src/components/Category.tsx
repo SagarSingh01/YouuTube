@@ -1,19 +1,11 @@
-'use client'
+"use client";
 
-import React, { useState } from 'react'
-import { Button } from './ui/button';
+import { Button } from "./ui/button";
 
-const categories = ["All", "Music", "Gaming", "Movies", "News", "Sports", "Technology", "Comedy", "Education", "Science", "Travel", "Food", "Fashion"];
+export const videoCategories = ["All", "Music", "Gaming", "Movies", "News", "Sports", "Technology", "Comedy", "Education", "Science", "Travel", "Food", "Fashion", "People & Blogs", "Entertainment", "Autos & Vehicles", "Pets & Animals", "Howto & Style"];
 
-function Category() {
-    const [activeCategory, setActiveCategory] = useState("All");
-    return (
-        <div className='flex gap-2 mb-6 overflow-x-auto pb-2 md:ml-50'>
-            {categories.map((tab) => (
-                <Button variant={activeCategory === tab ? "default" : "outline"} className='whitespace-nowrap cursor-pointer' key={tab} onClick={() => setActiveCategory(tab)}>{tab}</Button>
-            ))}
-        </div>
-    )
+export default function Category({ selected, onSelect }: { selected: string; onSelect: (category: string) => void }) {
+    return <nav aria-label="Video categories" className="sticky top-16 z-20 -mx-4 mb-5 flex gap-2 overflow-x-auto bg-background/95 px-4 py-3 backdrop-blur [scrollbar-width:none] md:mx-0 md:mb-6 md:px-0">
+        {videoCategories.map((category) => <Button key={category} variant={selected === category ? "default" : "secondary"} className="h-9 shrink-0 cursor-pointer rounded-full px-4 text-sm" aria-pressed={selected === category} onClick={() => onSelect(category)}>{category}</Button>)}
+    </nav>;
 }
-
-export default Category

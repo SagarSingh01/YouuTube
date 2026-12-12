@@ -1,3 +1,4 @@
+import { watchUrl } from "@/lib/urls";
 import Link from "next/link";
 
 interface RelatedVideoType {
@@ -54,7 +55,7 @@ function Relatedvideo({ videos }: RelatedVideoProps) {
                     {videos.map((video) => (
                         <Link
                             key={video._id}
-                            href={`/watch/${video._id}`}
+                            href={watchUrl(video._id)}
                             className="group flex gap-3 rounded-xl p-1 transition-colors hover:bg-muted"
                         >
                             {/* Video Preview */}

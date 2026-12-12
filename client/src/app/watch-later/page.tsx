@@ -1,4 +1,5 @@
-"use client"
+﻿"use client"
+import { watchUrl } from "@/lib/urls";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,15 +24,14 @@ interface WatchLaterItem {
 }
 
 export default function WatchLaterPage() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     const [videos, setVideos] = useState<WatchLaterItem[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user?._id) {
-            setVideos([]);
-            setLoading(false);
             return;
         }
 
@@ -39,9 +39,7 @@ export default function WatchLaterPage() {
             try {
                 setLoading(true);
 
-                const response = await API.get(
-                    `/api/watch-later/${user._id}`
-                );
+                const response = await API.get("/api/watch-later/me");
 
                 setVideos(
                     Array.isArray(response.data) ? response.data : []
@@ -55,11 +53,11 @@ export default function WatchLaterPage() {
         };
 
         fetchWatchLater();
-    }, [user?._id]);
+    }, [authLoading, user?._id]);
 
-    if (loading) {
+    if (authLoading || (Boolean(user?._id) && loading)) {
         return (
-            <div className="min-h-screen bg-background p-6 md:ml-64">
+            <div className="min-h-screen bg-background p-6 md:ml-56">
                 Loading Watch Later...
             </div>
         );
@@ -67,7 +65,7 @@ export default function WatchLaterPage() {
 
     if (!user?._id) {
         return (
-            <div className="min-h-screen bg-background p-6 md:ml-64">
+            <div className="min-h-screen bg-background p-6 md:ml-56">
                 Please sign in to view your Watch Later videos.
             </div>
         );
@@ -76,7 +74,7 @@ export default function WatchLaterPage() {
     const savedVideos = videos.filter((item) => item.videoid);
 
     return (
-        <main className="min-h-screen bg-background p-4 md:ml-64 md:p-6">
+        <main className="min-h-screen bg-background p-4 md:ml-56 md:p-6">
             <div className="mb-6 flex items-center gap-3">
                 <Bookmark className="h-7 w-7" />
                 <div>
@@ -107,7 +105,7 @@ export default function WatchLaterPage() {
                         return (
                             <Link
                                 key={item._id}
-                                href={`/watch/${video._id}`}
+                                href={watchUrl(video._id)}
                                 className="group flex flex-col gap-4 rounded-xl border border-border p-3 transition-colors hover:bg-muted/50 sm:flex-row"
                             >
                                 <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg bg-black sm:w-64">

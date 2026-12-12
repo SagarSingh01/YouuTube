@@ -13,7 +13,7 @@ function SearchContent() {
 
 function Page() {
     return (
-        <main className="min-h-screen bg-background text-foreground md:ml-64">
+        <main className="min-h-screen bg-background text-foreground md:ml-56">
             <Suspense
                 fallback={
                     <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">

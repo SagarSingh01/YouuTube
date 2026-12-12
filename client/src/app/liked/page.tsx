@@ -1,4 +1,5 @@
-"use client"
+﻿"use client"
+import { watchUrl } from "@/lib/urls";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API, useAuth } from "@/lib/AuthContext";
+import { toast } from "sonner";
 
 interface Video {
     _id: string;
@@ -32,7 +34,7 @@ interface LikedVideoItem {
 }
 
 export default function Page() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     const [likedVideos, setLikedVideos] = useState<LikedVideoItem[]>([]);
     const [search, setSearch] = useState("");
@@ -41,9 +43,8 @@ export default function Page() {
 
     // Fetch liked videos
     useEffect(() => {
+        if (authLoading) return;
         if (!user?._id) {
-            setLikedVideos([]);
-            setLoading(false);
             return;
         }
 
@@ -51,7 +52,7 @@ export default function Page() {
             try {
                 setLoading(true);
 
-                const response = await API.get(`/api/like/${user._id}`);
+                const response = await API.get("/api/like/mine");
 
                 const data = Array.isArray(response.data)
                     ? response.data
@@ -67,7 +68,9 @@ export default function Page() {
         };
 
         fetchLikedVideos();
-    }, [user?._id]);
+    }, [authLoading, user?._id]);
+
+    const viewLoading = authLoading || (Boolean(user?._id) && loading);
 
     // Search videos
     const filteredVideos = useMemo(() => {
@@ -94,9 +97,7 @@ export default function Page() {
         try {
             setRemovingId(videoId);
 
-            await API.post(`/api/like/${videoId}`, {
-                userId: user._id,
-            });
+            await API.post(`/api/like/${videoId}`, { reaction: "like" });
 
             setLikedVideos((prev) =>
                 prev.filter(
@@ -105,7 +106,7 @@ export default function Page() {
             );
         } catch (error) {
             console.error("Remove Liked Video Error:", error);
-            alert("Unable to remove this video. Please try again.");
+            toast.error("Unable to remove this video. Please try again.");
         } finally {
             setRemovingId(null);
         }
@@ -115,9 +116,9 @@ export default function Page() {
         process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:1000"
     ).replace(/\/$/, "");
 
-    if (loading) {
+    if (viewLoading) {
         return (
-            <main className="min-h-screen bg-background p-6 md:ml-64">
+            <main className="min-h-screen bg-background p-6 md:ml-56">
                 Loading liked videos...
             </main>
         );
@@ -125,7 +126,7 @@ export default function Page() {
 
     if (!user?._id) {
         return (
-            <main className="min-h-screen bg-background p-6 md:ml-64">
+            <main className="min-h-screen bg-background p-6 md:ml-56">
                 <h1 className="text-2xl font-bold">Liked videos</h1>
                 <p className="mt-3 text-muted-foreground">
                     Please sign in to view your liked videos.
@@ -135,7 +136,7 @@ export default function Page() {
     }
 
     return (
-        <main className="min-h-screen bg-background text-foreground md:ml-64">
+        <main className="min-h-screen bg-background text-foreground md:ml-56">
             <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
 
                 {/* Header */}
@@ -191,7 +192,7 @@ export default function Page() {
                                 >
                                     {/* Actual video preview */}
                                     <Link
-                                        href={`/watch/${video._id}`}
+                                        href={watchUrl(video._id)}
                                         className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black sm:w-64 lg:w-80"
                                     >
                                         <video
@@ -220,7 +221,7 @@ export default function Page() {
                                     <div className="flex min-w-0 flex-1 flex-col">
                                         <div className="flex items-start justify-between gap-3">
                                             <Link
-                                                href={`/watch/${video._id}`}
+                                                href={watchUrl(video._id)}
                                                 className="line-clamp-2 text-base font-semibold leading-snug hover:text-primary sm:text-lg"
                                             >
                                                 {video.videoTitle}

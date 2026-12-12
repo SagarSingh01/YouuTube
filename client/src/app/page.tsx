@@ -1,13 +1,5 @@
-import Category from '@/components/Category'
-import Videogrid from '@/components/Videogrid'
+import HomeFeed from "@/components/HomeFeed";
 
-function page() {
-  return (
-    <main className='flex-1 p-4'>
-      <Category />
-      <Videogrid />
-    </main>
-  )
+export default function HomePage() {
+    return <HomeFeed />;
 }
-
-export default page

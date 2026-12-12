@@ -19,6 +19,8 @@ const watchLaterSchema = mongoose.Schema(
     }
 );
 
+watchLaterSchema.index({ viewer: 1, videoid: 1 }, { unique: true });
+
 const watchLaterModel = mongoose.model("watchlater", watchLaterSchema);
 
 export default watchLaterModel;

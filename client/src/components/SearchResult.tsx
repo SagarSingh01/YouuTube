@@ -1,4 +1,5 @@
 "use client"
+import { watchUrl } from "@/lib/urls";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -117,7 +118,7 @@ export default function SearchResult({ query = "" }: SearchResultProps) {
                 </h1>
 
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Results for "{query.trim()}"
+                    Results for &quot;{query.trim()}&quot;
                 </p>
             </div>
 
@@ -134,7 +135,7 @@ export default function SearchResult({ query = "" }: SearchResultProps) {
                                 className="group flex flex-col gap-4 rounded-xl p-2 transition-colors hover:bg-muted/40 sm:flex-row"
                             >
                                 <Link
-                                    href={`/watch/${video._id}`}
+                                    href={watchUrl(video._id)}
                                     className="relative aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black sm:w-64 lg:w-80"
                                 >
                                     <video
@@ -161,7 +162,7 @@ export default function SearchResult({ query = "" }: SearchResultProps) {
 
                                 <div className="min-w-0 flex-1 py-1">
                                     <Link
-                                        href={`/watch/${video._id}`}
+                                        href={watchUrl(video._id)}
                                         className="line-clamp-2 text-base font-semibold hover:text-primary sm:text-lg"
                                     >
                                         {video.videoTitle}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#1d4ed8"/><stop offset=".6" stop-color="#7c3aed"/><stop offset="1" stop-color="#312e81"/></linearGradient><linearGradient id="mount" x2="0" y2="1"><stop stop-color="#c4b5fd"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>
+  <path fill="url(#bg)" d="M0 0h1280v720H0z"/><circle cx="1030" cy="180" r="90" fill="#fde68a" opacity=".9"/><path fill="url(#mount)" d="m340 560 330-400 180 230 150-160 330 380v110H340z"/><path fill="#1e1b4b" opacity=".75" d="m660 600 230-285 130 150 140-90 220 240v105H660z"/>
+  <text x="72" y="105" fill="#ede9fe" font-family="Arial,sans-serif" font-size="23" font-weight="700" letter-spacing="7">OPEN MOVIE · FANTASY</text><text x="72" y="620" fill="#fff" font-family="Arial,sans-serif" font-size="65" font-weight="800">A journey worth the wait</text><text x="74" y="667" fill="#ede9fe" opacity=".82" font-family="Arial,sans-serif" font-size="24">Sintel · Durian Open Movie Project</text>
+</svg>

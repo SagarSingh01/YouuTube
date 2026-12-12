@@ -18,6 +18,8 @@ const historySchema = mongoose.Schema(
     }
 );
 
+historySchema.index({ viewer: 1, createdAt: -1 });
+
 const historyModel = mongoose.model("history", historySchema);
 
 export default historyModel;

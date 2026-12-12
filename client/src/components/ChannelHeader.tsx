@@ -1,7 +1,6 @@
 "use client"
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import {
     Camera,
     CheckCircle2,
@@ -10,6 +9,12 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import Channeldialogue from "@/components/Channeldialogue";
+import { API, useAuth } from "@/lib/AuthContext";
+import { useEffect } from "react";
+import { toast } from "sonner";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 interface Channel {
     id?: string;
@@ -23,6 +28,9 @@ interface Channel {
     subscribers?: number | string;
     description?: string;
     verified?: boolean;
+    handle?: string;
+    owner?: string | { _id: string };
+    isOwner?: boolean;
 }
 
 interface User {
@@ -36,18 +44,38 @@ interface ChannelHeaderProps {
 }
 
 function ChannelHeader({ channel, user }: ChannelHeaderProps) {
-    const router = useRouter();
-
+    const { user: signedInUser } = useAuth();
     const channelId = String(channel?._id || channel?.id || "");
     const userId = String(user?._id || "");
+    const ownerId = typeof channel?.owner === "string" ? channel.owner : channel?.owner?._id;
 
-    const isOwner = Boolean(channelId && userId && channelId === userId);
+    const isOwner = Boolean(channel?.isOwner || (userId && (channelId === userId || ownerId === userId)));
+    const [editOpen, setEditOpen] = useState(false);
+    const [isSubscribed, setIsSubscribed] = useState(false);
+    const [subscriptionLoading, setSubscriptionLoading] = useState(false);
+    const [subscriberCount, setSubscriberCount] = useState(Math.max(0, Number(channel?.subscribers) || 0));
 
     const channelName = channel?.channelname || channel?.name || "Unnamed Channel";
 
-    const channelHandle = channel?.channelhandle || channelName.replace(/\s+/g, "").toLowerCase();
+    const channelHandle = channel?.channelhandle || channel?.handle || channelName.replace(/\s+/g, "").toLowerCase();
 
-    const subscriberCount = Math.max(0, Number(channel?.subscribers) || 0);
+    useEffect(() => {
+        let active = true;
+        if (!channelId) return;
+        API.get(`/api/channel/${channelId}`)
+            .then((response) => {
+                if (active) setSubscriberCount(Math.max(0, Number(response.data.channel?.subscribers) || 0));
+            })
+            .catch((error) => console.error("Channel stats could not be loaded:", error));
+        if (!signedInUser?._id) return () => { active = false; };
+        API.get("/api/channel/subscriptions/me")
+            .then((response) => {
+                const subscribed = (response.data.channels || []).some((item: { _id: string }) => String(item._id) === channelId);
+                if (active) setIsSubscribed(subscribed);
+            })
+            .catch((error) => console.error("Subscription status could not be loaded:", error));
+        return () => { active = false; };
+    }, [channelId, signedInUser?._id]);
 
     const formatSubscribers = (count: number) => {
         if (count >= 1_000_000) {
@@ -61,11 +89,30 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
         return count.toLocaleString();
     };
 
-    const editChannel = () => {
-        router.push("/channel/edit");
-    };
+    async function handleSubscribe() {
+        if (!signedInUser?._id) {
+            window.dispatchEvent(new Event("youtube:sign-in"));
+            return;
+        }
+        if (subscriptionLoading) return;
+        try {
+            setSubscriptionLoading(true);
+            const response = await API.post(`/api/channel/${channelId}/subscribe`);
+            setIsSubscribed(response.data.subscribed);
+            if (typeof response.data.subscribers === "number") setSubscriberCount(response.data.subscribers);
+            toast.success(response.data.subscribed ? `Subscribed to ${channelName}.` : `Unsubscribed from ${channelName}.`);
+        } catch (error) {
+            console.error("Subscription could not be updated:", error);
+            toast.error("Could not update your subscription. Try again.");
+        } finally {
+            setSubscriptionLoading(false);
+        }
+    }
+
+    const editChannel = () => setEditOpen(true);
 
     return (
+        <>
         <section className="w-full">
             {/* Channel Banner */}
             <div className="relative h-36 w-full overflow-hidden bg-muted sm:h-48 md:h-56 lg:h-64">
@@ -162,7 +209,7 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                 </div>
 
                 {/* Channel Actions */}
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                     {isOwner ? (
                         <Button
                             type="button"
@@ -176,24 +223,27 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                     ) : (
                         <Button
                             type="button"
-                            className="cursor-pointer rounded-full px-6"
+                            variant={isSubscribed ? "secondary" : "default"}
+                            onClick={handleSubscribe}
+                            disabled={subscriptionLoading}
+                            className="h-10 flex-1 cursor-pointer rounded-full px-6 sm:flex-none"
                         >
-                            Subscribe
+                            {subscriptionLoading ? "Updating..." : isSubscribed ? "Subscribed" : "Subscribe"}
                         </Button>
                     )}
 
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="More channel options"
-                        className="cursor-pointer rounded-full"
-                    >
-                        <MoreVertical className="size-5" />
-                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="More channel options" className="cursor-pointer rounded-full" />}><MoreVertical className="size-5" /></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                            <DropdownMenuItem onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/channel/${channelId}`); toast.success("Channel link copied."); } catch { toast.error("Could not copy the channel link."); } }}>Copy channel link</DropdownMenuItem>
+                            {!isOwner && <DropdownMenuItem onClick={handleSubscribe} disabled={subscriptionLoading}>{isSubscribed ? "Unsubscribe" : "Subscribe"}</DropdownMenuItem>}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             </div>
         </section>
+        {editOpen && <Channeldialogue isOpen={editOpen} onClose={() => setEditOpen(false)} mode="edit" channelData={{ name: channelName, description: channel.description || "" }} />}
+        </>
     );
 }
 

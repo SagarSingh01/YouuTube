@@ -1,24 +1,14 @@
 import mongoose from "mongoose";
 
-const likeSchema = mongoose.Schema(
-    {
-        viewer: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "user",
-            required: true,
-        },
-        videoid: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "videofiles",
-            required: true,
-        },
-        likedOn: { type: Date, default: Date.now },
-    },
-    {
-        timestamps: true,
-    }
-);
+const likeSchema = new mongoose.Schema({
+    viewer: { type: mongoose.Schema.Types.ObjectId, ref: "user", required: true },
+    videoid: { type: mongoose.Schema.Types.ObjectId, ref: "videoFile", required: true },
+    reaction: { type: String, enum: ["like", "dislike"], default: "like" },
+    likedOn: { type: Date, default: Date.now },
+}, { timestamps: true });
 
-const likeModel = mongoose.model("like", likeSchema);
+likeSchema.index({ viewer: 1, videoid: 1 }, { unique: true });
 
-export default likeModel
+const likeModel = mongoose.models.like || mongoose.model("like", likeSchema);
+
+export default likeModel;

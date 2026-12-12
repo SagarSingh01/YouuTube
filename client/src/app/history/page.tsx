@@ -1,4 +1,5 @@
 "use client"
+import { watchUrl } from "@/lib/urls";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API, useAuth } from "@/lib/AuthContext";
+import { toast } from "sonner";
 
 interface Video {
     _id: string;
@@ -31,7 +33,7 @@ interface HistoryVideo {
 }
 
 function Page() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     const backendUrl =
         process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:1000";
@@ -40,15 +42,16 @@ function Page() {
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [removingId, setRemovingId] = useState<string | null>(null);
+    const [clearing, setClearing] = useState(false);
 
     // Fetch watch history
     useEffect(() => {
         let isMounted = true;
 
         const fetchHistory = async () => {
+            if (authLoading) return;
             if (!user?._id) {
-                setHistory([]);
-                setLoading(false);
                 return;
             }
 
@@ -57,7 +60,7 @@ function Page() {
                 setError("");
 
                 const response = await API.get(
-                    `/api/history/${user._id}`
+                    "/api/history/me"
                 );
 
                 if (isMounted) {
@@ -67,14 +70,18 @@ function Page() {
                             : []
                     );
                 }
-            } catch (error: any) {
+            } catch (error: unknown) {
+                const fetchError = error as {
+                    response?: { data?: { message?: string } };
+                    message?: string;
+                };
                 console.error("History Fetch Error:", error);
-                console.error("Backend Response:", error.response?.data);
+                console.error("Backend Response:", fetchError.response?.data);
 
                 if (isMounted) {
                     setError(
-                        error.response?.data?.message ||
-                        error.message ||
+                        fetchError.response?.data?.message ||
+                        fetchError.message ||
                         "Unable to load your watch history."
                     );
                 }
@@ -90,7 +97,9 @@ function Page() {
         return () => {
             isMounted = false;
         };
-    }, [user?._id]);
+    }, [authLoading, user?._id]);
+
+    const viewLoading = authLoading || (Boolean(user?._id) && loading);
 
     // Format watch date
     const getDateLabel = (dateString: string) => {
@@ -159,15 +168,42 @@ function Page() {
     }, [filteredHistory]);
 
     // Remove video from displayed history
-    const removeVideo = (historyId: string) => {
-        setHistory((prev) =>
-            prev.filter((item) => item._id !== historyId)
-        );
+    const removeVideo = async (item: HistoryVideo) => {
+        if (removingId) return;
+        setRemovingId(item._id);
+        try {
+            await API.delete(`/api/history/${item._id}`);
+            setHistory((prev) => prev.filter((entry) => entry.videoid?._id !== item.videoid?._id));
+            toast.success("Video removed from your watch history.");
+        } catch (removeError) {
+            const message = (removeError as { response?: { data?: { message?: string } } }).response?.data?.message;
+            toast.error(message || "Could not remove this video from history.");
+        } finally {
+            setRemovingId(null);
+        }
     };
 
-    // Clear displayed history
+    const performClearHistory = async () => {
+        if (!history.length || clearing) return;
+        setClearing(true);
+        try {
+            await API.delete("/api/history/me");
+            setHistory([]);
+            toast.success("Watch history cleared.");
+        } catch (clearError) {
+            const message = (clearError as { response?: { data?: { message?: string } } }).response?.data?.message;
+            toast.error(message || "Could not clear your watch history.");
+        } finally {
+            setClearing(false);
+        }
+    };
+
     const clearHistory = () => {
-        setHistory([]);
+        if (!history.length || clearing) return;
+        toast("Clear all videos from your watch history?", {
+            description: "This removes the history from your account on all devices.",
+            action: { label: "Clear history", onClick: () => { void performClearHistory(); } },
+        });
     };
 
     // Build video URL
@@ -180,7 +216,7 @@ function Page() {
     };
 
     return (
-        <main className="min-h-screen bg-background text-foreground md:ml-64">
+        <main className="min-h-screen bg-background text-foreground md:ml-56">
             <div className="mx-auto max-w-[1600px] px-5 py-8 sm:px-8 lg:px-10">
 
                 {/* Header */}
@@ -195,7 +231,7 @@ function Page() {
                         </h1>
 
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Videos you've watched recently
+                            Videos you&apos;ve watched recently
                         </p>
                     </div>
                 </header>
@@ -222,14 +258,14 @@ function Page() {
                         </div>
 
                         {/* Loading */}
-                        {loading && (
+                        {viewLoading && (
                             <div className="py-20 text-center text-sm text-muted-foreground">
                                 Loading your watch history...
                             </div>
                         )}
 
                         {/* Error */}
-                        {!loading && error && (
+                        {!viewLoading && error && (
                             <div className="py-20 text-center">
                                 <p className="text-sm text-destructive">
                                     {error}
@@ -246,7 +282,7 @@ function Page() {
                         )}
 
                         {/* Not logged in */}
-                        {!loading && !error && !user && (
+                        {!viewLoading && !error && !user && (
                             <div className="py-20 text-center">
                                 <History className="mx-auto mb-4 size-10 text-muted-foreground" />
 
@@ -261,7 +297,7 @@ function Page() {
                         )}
 
                         {/* History videos */}
-                        {!loading && !error && user && (
+                        {!viewLoading && !error && user && (
                             <div className="space-y-10">
                                 {Object.entries(groupedHistory).length > 0 ? (
                                     Object.entries(groupedHistory).map(
@@ -284,7 +320,7 @@ function Page() {
                                                             >
                                                                 {/* Video preview */}
                                                                 <Link
-                                                                    href={`/watch/${video._id}`}
+                                                                    href={watchUrl(video._id)}
                                                                     className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-muted sm:w-64 lg:w-80"
                                                                 >
                                                                     <video
@@ -314,7 +350,7 @@ function Page() {
                                                                 <div className="flex min-w-0 flex-1 flex-col">
                                                                     <div className="flex items-start justify-between gap-3">
                                                                         <Link
-                                                                            href={`/watch/${video._id}`}
+                                                                            href={watchUrl(video._id)}
                                                                             className="min-w-0"
                                                                         >
                                                                             <h3 className="line-clamp-2 text-sm font-semibold leading-6 transition-colors group-hover:text-muted-foreground sm:text-base">
@@ -327,7 +363,8 @@ function Page() {
                                                                             variant="ghost"
                                                                             size="icon"
                                                                             aria-label="Remove from history"
-                                                                            onClick={() => removeVideo(item._id)}
+                                                                            onClick={() => void removeVideo(item)}
+                                                                            disabled={removingId === item._id}
                                                                             className="size-9 shrink-0 cursor-pointer rounded-full text-muted-foreground hover:text-destructive"
                                                                         >
                                                                             <Trash2 size={18} />
@@ -414,12 +451,12 @@ function Page() {
                         <Button
                             type="button"
                             variant="ghost"
-                            disabled={history.length === 0 || loading}
-                            onClick={clearHistory}
+                            disabled={history.length === 0 || loading || clearing}
+                            onClick={() => void clearHistory()}
                             className="mt-6 h-auto w-full cursor-pointer justify-start gap-3 px-3 py-3 text-left text-sm font-medium text-muted-foreground hover:text-destructive"
                         >
                             <Trash2 size={17} />
-                            Clear all watch history
+                            {clearing ? "Clearing history…" : "Clear all watch history"}
                         </Button>
                     </aside>
                 </div>
