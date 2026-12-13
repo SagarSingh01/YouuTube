@@ -90,8 +90,9 @@ API.interceptors.request.use(async (config) => {
 
 function getSignInErrorMessage(error) {
     const code = error?.code
+    const rejectedHost = typeof window === "undefined" ? "this website’s hostname" : `“${window.location.hostname}”`
     const messages = {
-        "auth/unauthorized-domain": "This website is not allowed for Firebase sign-in. Add its exact host name to Firebase Authentication’s Authorized domains.",
+        "auth/unauthorized-domain": `Firebase rejected ${rejectedHost}. Add that hostname under Firebase Authentication → Settings → Authorized domains, then try again.`,
         "auth/invalid-api-key": "Firebase sign-in is not configured for this deployment. Check the public Firebase web app settings.",
         "auth/configuration-not-found": "Firebase sign-in is not enabled for this deployment. Check the Firebase project and Google provider settings.",
         "auth/operation-not-allowed": "Google sign-in is disabled for this Firebase project. Enable the Google provider in Firebase Authentication.",
