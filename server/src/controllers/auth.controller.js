@@ -29,7 +29,13 @@ async function verifiedClaims(req) {
     const authorization = req.headers.authorization || "";
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     if (!token) throw Object.assign(new Error("Sign in with Google to continue."), { status: 401 });
-    const claims = await verifyFirebaseIdToken(token);
+    let claims;
+    try {
+        claims = await verifyFirebaseIdToken(token);
+    } catch (error) {
+        console.error("Firebase sign-in token could not be verified:", error.message);
+        throw Object.assign(new Error("Unable to verify this sign-in."), { status: 401, cause: error });
+    }
     if (claims.email_verified !== true || typeof claims.email !== "string") throw Object.assign(new Error("A verified Google account is required."), { status: 401 });
     return claims;
 }
@@ -124,7 +130,9 @@ export async function login(req, res) {
         return res.status(202).json({ requiresOtp: true, challengeId: String(challenge._id), maskedEmail: user.email.replace(/^(.).+(@.*)$/, "$1••••$2") });
     } catch (error) {
         console.error("Account sign-in failed:", error.message);
-        return res.status(error.status || 401).json({ message: error.status ? error.message : "Unable to verify this sign-in." });
+        const status = Number(error.status) || 500;
+        const message = error.status ? error.message : "Account setup is temporarily unavailable. Check the API database connection and try again.";
+        return res.status(status).json({ message });
     }
 }
 

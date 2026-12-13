@@ -103,6 +103,21 @@ function getSignInErrorMessage(error) {
     return messages[code] || `Google sign-in failed${code ? ` (${code})` : ". Check your Firebase settings and try again."}`
 }
 
+function getAccountSetupErrorMessage(error) {
+    if (error?.response?.data?.message === "Unable to verify this sign-in.") {
+        return "The API could not verify this Firebase token. Check that FIREBASE_PROJECT_ID on the API matches NEXT_PUBLIC_FIREBASE_PROJECT_ID on the web service, then inspect the API logs."
+    }
+    if (error?.response?.data?.message) return error.response.data.message
+    if (error?.code === "ECONNABORTED") {
+        return "The YouuTube API timed out. Check that the Render API service is running and can connect to MongoDB."
+    }
+    if (!error?.response || error?.code === "ERR_NETWORK") {
+        const apiUrl = API.defaults.baseURL
+        return `The YouuTube API${apiUrl ? ` at ${apiUrl}` : ""} could not be reached. Check NEXT_PUBLIC_BACKEND_URL on the web service, CLIENT_URL on the API service, and MONGO_URI on the API service.`
+    }
+    return "The backend could not finish setting up your account. Check the API service logs and try again."
+}
+
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null)
     const [loading, setLoading] = useState(true)
@@ -180,13 +195,13 @@ export const AuthProvider = ({ children }) => {
                     const sessionIsRejected = [401, 403, 429, 502, 503].includes(status)
                     if (sessionIsRejected) clearCachedProfile()
                     if (!cachedProfile || sessionIsRejected) setUser(null)
-                    const message = error?.response?.data?.message || (error?.message?.includes("Firebase sign-in is taking too long")
+                    const message = error?.message?.includes("Firebase sign-in is taking too long")
                         ? error.message
                         : productionApiError
                             ? productionApiError
-                        : cachedProfile && !sessionIsRejected
-                            ? "Your account is still signed in, but the server could not refresh your profile. Some account actions may be unavailable until the connection returns."
-                            : "Google sign-in succeeded, but account setup failed. Check that the backend and MongoDB are running, then try again.")
+                            : cachedProfile && !sessionIsRejected
+                                ? "Your account is still signed in, but the server could not refresh your profile. Some account actions may be unavailable until the connection returns."
+                                : getAccountSetupErrorMessage(error)
                     setAuthError(message)
                     if (!isInitialCallback) toast.error(message)
                 }

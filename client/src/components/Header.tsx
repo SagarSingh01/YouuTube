@@ -79,7 +79,7 @@ function NotificationMenu() {
             <button type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded={open} title="Notifications" onClick={() => setOpen((current) => !current)} className="flex size-10 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Bell className="size-5" />
             </button>
-            {open && <section role="dialog" aria-label="Notifications" className="absolute right-0 top-12 z-[80] w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl">
+            {open && <section role="dialog" aria-label="Notifications" className="fixed right-2 top-[4.5rem] z-[80] w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl sm:absolute sm:right-0 sm:top-12 sm:w-[22rem]">
                 <h2 className="border-b border-border px-4 py-3 text-base font-semibold">Notifications</h2>
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-8 text-center">
                     <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"><BellOff className="size-6" /></span>
