@@ -8,7 +8,7 @@ import { auth } from "@/lib/firebase";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
-  Check, Copy, FileUp, Hand, LockKeyhole, MessageCircle, Mic, MicOff,
+  Check, Copy, FileUp, Hand, Languages, LockKeyhole, MessageCircle, Mic, MicOff,
   MonitorUp, Phone, PhoneOff, Settings2, Users, Video, VideoOff, X,
 } from "lucide-react";
 
@@ -31,6 +31,7 @@ interface CallWireMessage {
   cameraOff?: boolean;
   handRaised?: boolean;
   participants?: Participant[];
+  iceServers?: RTCIceServer[];
   participant?: Participant;
   from?: string;
   signal?: PeerSignal;
@@ -47,7 +48,12 @@ interface CallWireMessage {
 
 const iceServers: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
-  ...(process.env.NEXT_PUBLIC_TURN_URL ? [{ urls: process.env.NEXT_PUBLIC_TURN_URL, username: process.env.NEXT_PUBLIC_TURN_USERNAME, credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL }] : []),
+];
+const translationLanguages: Array<[string, string]> = [
+  ["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"],
+  ["ur", "Urdu"], ["es", "Spanish"], ["fr", "French"], ["de", "German"], ["pt", "Portuguese"],
+  ["ar", "Arabic"], ["zh", "Chinese"], ["ja", "Japanese"], ["ko", "Korean"], ["ru", "Russian"],
+  ["it", "Italian"], ["tr", "Turkish"], ["id", "Indonesian"], ["sw", "Swahili"], ["nl", "Dutch"],
 ];
 
 function VideoTile({ name, role, stream, muted, cameraOff, handRaised, self = false, quality }: {
@@ -105,6 +111,11 @@ export default function CallRoom({ roomId }: { roomId: string }) {
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [chatText, setChatText] = useState("");
+  const [chatLanguage, setChatLanguage] = useState("en");
+  const [chatTranslations, setChatTranslations] = useState<Record<string, string>>({});
+  const [translatedMessages, setTranslatedMessages] = useState<Record<string, boolean>>({});
+  const [translationErrors, setTranslationErrors] = useState<Record<string, string>>({});
+  const [translatingMessageIds, setTranslatingMessageIds] = useState<Record<string, boolean>>({});
   const [copyDone, setCopyDone] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [quality, setQuality] = useState("Connecting");
@@ -117,6 +128,8 @@ export default function CallRoom({ roomId }: { roomId: string }) {
 
   const socketRef = useRef<WebSocket | null>(null);
   const peerConnectionsRef = useRef(new Map<string, RTCPeerConnection>());
+  const iceServersRef = useRef<RTCIceServer[]>(iceServers);
+  const pendingCandidatesRef = useRef(new Map<string, RTCIceCandidateInit[]>());
   const localStreamRef = useRef<MediaStream | null>(null);
   const selfPeerIdRef = useRef("");
   const joinedRef = useRef(false);
@@ -124,6 +137,18 @@ export default function CallRoom({ roomId }: { roomId: string }) {
   const intentionalLeaveRef = useRef(false);
   const connectSocketRef = useRef<() => void>(() => {});
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatLanguageRef = useRef("en");
+
+  useEffect(() => {
+    const browserLanguage = navigator.language.split("-")[0].toLowerCase();
+    let savedLanguage = "";
+    try { savedLanguage = localStorage.getItem("youtube-comment-language") || ""; } catch { /* Browser storage may be disabled. */ }
+    const initialLanguage = translationLanguages.some(([code]) => code === savedLanguage)
+      ? savedLanguage
+      : translationLanguages.some(([code]) => code === browserLanguage) ? browserLanguage : "en";
+    chatLanguageRef.current = initialLanguage;
+    queueMicrotask(() => setChatLanguage(initialLanguage));
+  }, []);
 
   useEffect(() => {
     if (!inviteKey || authLoading || !user?._id) return;
@@ -153,6 +178,7 @@ export default function CallRoom({ roomId }: { roomId: string }) {
     socketRef.current?.close();
     peerConnectionsRef.current.forEach((pc) => pc.close());
     peerConnectionsRef.current.clear();
+    pendingCandidatesRef.current.clear();
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     localStreamRef.current = null;
     setLocalStream(null);
@@ -164,7 +190,7 @@ export default function CallRoom({ roomId }: { roomId: string }) {
   const createPeerConnection = useCallback((participant: Participant) => {
     const existing = peerConnectionsRef.current.get(participant.peerId);
     if (existing) return existing;
-    const pc = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
+    const pc = new RTCPeerConnection({ iceServers: iceServersRef.current, bundlePolicy: "max-bundle" });
     localStreamRef.current?.getTracks().forEach((track) => pc.addTrack(track, localStreamRef.current!));
     pc.onicecandidate = (event) => { if (event.candidate) send({ type: "signal", to: participant.peerId, signal: { candidate: event.candidate.toJSON() } }); };
     pc.ontrack = (event) => {
@@ -173,7 +199,15 @@ export default function CallRoom({ roomId }: { roomId: string }) {
     };
     pc.onconnectionstatechange = () => updateParticipant(participant.peerId, { connection: pc.connectionState });
     pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === "failed") void pc.restartIce();
+      if (pc.iceConnectionState === "failed" && selfPeerIdRef.current.localeCompare(participant.peerId) < 0 && pc.signalingState === "stable") {
+        void (async () => {
+          try {
+            const offer = await pc.createOffer({ iceRestart: true });
+            await pc.setLocalDescription(offer);
+            send({ type: "signal", to: participant.peerId, signal: { type: offer.type, sdp: offer.sdp } });
+          } catch (error) { console.error("Call ICE restart failed:", error); }
+        })();
+      }
     };
     peerConnectionsRef.current.set(participant.peerId, pc);
     return pc;
@@ -192,19 +226,24 @@ export default function CallRoom({ roomId }: { roomId: string }) {
     try {
       let pc = peerConnectionsRef.current.get(peerId);
       if (!pc) {
-        const participant = peers.find((item) => item.peerId === peerId);
-        if (!participant) return;
+        const participant = peers.find((item) => item.peerId === peerId) || {
+          peerId, userId: "", name: "Participant", role: "participant", muted: false, cameraOff: false, handRaised: false,
+        };
         pc = createPeerConnection(participant);
       }
       if (signal.type && signal.sdp) {
         await pc.setRemoteDescription({ type: signal.type as RTCSdpType, sdp: signal.sdp });
+        const queuedCandidates = pendingCandidatesRef.current.get(peerId) || [];
+        pendingCandidatesRef.current.delete(peerId);
+        for (const candidate of queuedCandidates) await pc.addIceCandidate(candidate);
         if (signal.type === "offer") {
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           send({ type: "signal", to: peerId, signal: { type: answer.type, sdp: answer.sdp } });
         }
       } else if (signal.candidate) {
-        await pc.addIceCandidate(signal.candidate);
+        if (pc.remoteDescription) await pc.addIceCandidate(signal.candidate);
+        else pendingCandidatesRef.current.set(peerId, [...(pendingCandidatesRef.current.get(peerId) || []), signal.candidate]);
       }
     } catch (error) { console.error("Call negotiation failed:", error); }
   }, [createPeerConnection, peers, send]);
@@ -231,13 +270,13 @@ export default function CallRoom({ roomId }: { roomId: string }) {
       try { message = JSON.parse(event.data as string) as CallWireMessage; } catch { return; }
       if (message.type === "joined") {
         selfPeerIdRef.current = message.peerId || "";
+        iceServersRef.current = message.iceServers?.length ? message.iceServers : iceServers;
         setRole(message.role || "participant");
         setAllowChat(Boolean(message.allowChat));
         setAllowScreenShare(Boolean(message.allowScreenShare));
         setPeers((previous) => {
           const existing = new Map(previous.map((item) => [item.peerId, item]));
-          for (const participant of message.participants || []) existing.set(participant.peerId, { ...participant, stream: existing.get(participant.peerId)?.stream || null });
-          return [...existing.values()];
+          return (message.participants || []).map((participant) => ({ ...participant, stream: existing.get(participant.peerId)?.stream || null }));
         });
         setCallStatus("Connected");
       } else if (message.type === "join-rejected") {
@@ -255,6 +294,7 @@ export default function CallRoom({ roomId }: { roomId: string }) {
         if (!message.peerId) return;
         peerConnectionsRef.current.get(message.peerId)?.close();
         peerConnectionsRef.current.delete(message.peerId);
+        pendingCandidatesRef.current.delete(message.peerId);
         setPeers((previous) => previous.filter((item) => item.peerId !== message.peerId));
       } else if (message.type === "signal") {
         if (message.from && message.signal) void handleSignal(message.from, message.signal);
@@ -296,6 +336,7 @@ export default function CallRoom({ roomId }: { roomId: string }) {
         setCallStatus("Connection interrupted — reconnecting…");
         peerConnectionsRef.current.forEach((pc) => pc.close());
         peerConnectionsRef.current.clear();
+        pendingCandidatesRef.current.clear();
         setPeers((previous) => previous.map((participant) => ({ ...participant, stream: null, connection: "reconnecting" })));
         reconnectTimerRef.current = window.setTimeout(() => connectSocketRef.current(), 1800);
       }
@@ -310,6 +351,7 @@ export default function CallRoom({ roomId }: { roomId: string }) {
     if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
     socketRef.current?.close();
     peerConnectionsRef.current.forEach((pc) => pc.close());
+    pendingCandidatesRef.current.clear();
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
@@ -486,6 +528,29 @@ export default function CallRoom({ roomId }: { roomId: string }) {
     setChatText("");
   }
 
+  async function translateMessage(message: ChatMessage) {
+    if (!message.text) return;
+    if (chatTranslations[message.id]) {
+      setTranslatedMessages((previous) => ({ ...previous, [message.id]: !previous[message.id] }));
+      return;
+    }
+    setTranslatingMessageIds((previous) => ({ ...previous, [message.id]: true }));
+    setTranslationErrors((previous) => ({ ...previous, [message.id]: "" }));
+    const targetLanguage = chatLanguageRef.current;
+    try {
+      const response = await API.post("/api/comment/translate-text", { text: message.text, targetLanguage });
+      if (chatLanguageRef.current !== targetLanguage) return;
+      setChatTranslations((previous) => ({ ...previous, [message.id]: response.data.translatedText }));
+      setTranslatedMessages((previous) => ({ ...previous, [message.id]: true }));
+    } catch (error) {
+      if (chatLanguageRef.current !== targetLanguage) return;
+      const response = (error as { response?: { data?: { message?: string } } }).response;
+      setTranslationErrors((previous) => ({ ...previous, [message.id]: response?.data?.message || "Translation failed. The original message is unchanged." }));
+    } finally {
+      setTranslatingMessageIds((previous) => ({ ...previous, [message.id]: false }));
+    }
+  }
+
   function hostAction(action: string, peerId?: string, value?: boolean) {
     send({ type: "host-action", action, peerId, value });
   }
@@ -541,13 +606,13 @@ export default function CallRoom({ roomId }: { roomId: string }) {
         </div>
 
         {(chatOpen || participantsOpen) && <aside className="flex max-h-[70dvh] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-9rem)]">
-          <header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div className="flex items-center gap-2 font-semibold">{chatOpen ? <><MessageCircle className="size-4"/>In-call chat</> : <><Users className="size-4"/>People ({peers.length+1})</>}</div><button aria-label="Close panel" onClick={() => { setChatOpen(false); setParticipantsOpen(false); }} className="rounded-full p-1.5 hover:bg-white/10"><X className="size-4"/></button></header>
+          <header className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3"><div className="flex min-w-0 items-center gap-2 font-semibold">{chatOpen ? <><MessageCircle className="size-4 shrink-0"/>In-call chat</> : <><Users className="size-4 shrink-0"/>People ({peers.length+1})</>}</div><div className="flex items-center gap-2">{chatOpen && <label className="sr-only" htmlFor="call-translation-language">Translate messages into</label>}{chatOpen && <select id="call-translation-language" value={chatLanguage} onChange={(event) => { chatLanguageRef.current = event.target.value; setChatLanguage(event.target.value); setChatTranslations({}); setTranslatedMessages({}); }} aria-label="Translate messages into" className="max-w-32 rounded-lg border border-white/10 bg-zinc-950 px-2 py-1.5 text-xs">{translationLanguages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>}<button aria-label="Close panel" onClick={() => { setChatOpen(false); setParticipantsOpen(false); }} className="rounded-full p-1.5 hover:bg-white/10"><X className="size-4"/></button></div></header>
           {participantsOpen ? <div className="flex-1 space-y-2 overflow-y-auto p-3">
             <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3"><Avatar className="size-9"><AvatarImage src={user.image||""}/><AvatarFallback>{user.name?.[0]||"Y"}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{user.name} (you)</p><p className="text-xs text-white/50">{role === "host" ? "Host" : role === "cohost" ? "Co-host" : "In this call"}</p></div>{muted?<MicOff className="size-4 text-rose-300"/>:<Mic className="size-4 text-white/65"/>}</div>
             {peers.map((participant)=><div key={participant.peerId} className="flex items-center gap-3 rounded-xl bg-white/5 p-3"><Avatar className="size-9"><AvatarFallback>{participant.name[0]?.toUpperCase()||"?"}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{participant.name}{participant.handRaised?" ✋":""}</p><p className="text-xs capitalize text-white/50">{participant.role}{participant.connection?` · ${participant.connection}`:""}</p></div>{participant.muted?<MicOff className="size-4 text-rose-300"/>:<Mic className="size-4 text-white/65"/>}{(isHost||role==="cohost")&&participant.role!=="host"&&<details className="relative"><summary className="cursor-pointer list-none rounded-full p-1.5 hover:bg-white/10">···</summary><div className="absolute right-0 top-8 z-30 w-44 rounded-xl border border-white/10 bg-zinc-800 p-1 shadow-xl"><button onClick={()=>hostAction("mute",participant.peerId,!participant.muted)} className="w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-white/10">{participant.muted?"Ask to unmute":"Mute participant"}</button>{isHost&&<button onClick={()=>hostAction("promote",participant.peerId)} className="w-full rounded-lg px-3 py-2 text-left text-xs hover:bg-white/10">Make co-host</button>}<button onClick={()=>hostAction("remove",participant.peerId)} className="w-full rounded-lg px-3 py-2 text-left text-xs text-rose-200 hover:bg-white/10">Remove from call</button></div></details>}</div>)}
             {isHost&&<div className="mt-4 space-y-2 rounded-xl border border-white/10 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-white/45">Host controls</p><button onClick={()=>hostAction("lock",undefined,!room?.locked)} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><span><LockKeyhole className="mr-2 inline size-4"/>{room?.locked?"Unlock room":"Lock room"}</span><span className="text-xs text-white/50">{room?.locked?"On":"Off"}</span></button><button onClick={()=>hostAction("chat-permission",undefined,!allowChat)} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><span>Allow chat</span><span className="text-xs text-white/50">{allowChat?"On":"Off"}</span></button><button onClick={()=>hostAction("screen-permission",undefined,!allowScreenShare)} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"><span>Allow screen sharing</span><span className="text-xs text-white/50">{allowScreenShare?"On":"Off"}</span></button></div>}
           </div> : <>
-            <div className="flex-1 space-y-3 overflow-y-auto p-3">{chat.length===0&&<div className="py-12 text-center"><MessageCircle className="mx-auto size-8 text-white/30"/><p className="mt-3 text-sm text-white/60">Messages stay with people in this room.</p></div>}{chat.map((message)=><div key={message.id} className="rounded-xl bg-white/5 p-3"><div className="flex items-baseline justify-between gap-2"><p className="truncate text-xs font-semibold text-white/75">{message.name}</p><time className="text-[10px] text-white/35">{new Date(message.sentAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</time></div>{message.text&&<p className="mt-1 whitespace-pre-wrap break-words text-sm">{message.text}</p>}{message.file&&<a href={message.file.data} download={message.file.name} className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs hover:bg-white/15"><FileUp className="size-4"/>{message.file.name}</a>}</div>)}<div ref={chatEndRef}/></div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-3">{chat.length===0&&<div className="py-12 text-center"><MessageCircle className="mx-auto size-8 text-white/30"/><p className="mt-3 text-sm text-white/60">Messages stay with people in this room.</p></div>}{chat.map((message)=><div key={message.id} className="rounded-xl bg-white/5 p-3"><div className="flex items-baseline justify-between gap-2"><p className="truncate text-xs font-semibold text-white/75">{message.name}</p><time className="text-[10px] text-white/35">{new Date(message.sentAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</time></div>{message.text&&<><p className="mt-1 whitespace-pre-wrap break-words text-sm">{translatedMessages[message.id] ? chatTranslations[message.id] : message.text}</p><button type="button" onClick={() => void translateMessage(message)} disabled={Boolean(translatingMessageIds[message.id])} className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-md text-xs text-sky-300 hover:text-sky-200 disabled:cursor-wait disabled:opacity-50"><Languages className="size-3.5"/>{translatingMessageIds[message.id] ? "Translating…" : translatedMessages[message.id] ? "Show original" : chatTranslations[message.id] ? "Show translation" : `Translate to ${translationLanguages.find(([code]) => code === chatLanguage)?.[1] || "English"}`}</button>{translationErrors[message.id]&&<p role="status" className="mt-1 text-xs text-amber-200">{translationErrors[message.id]}</p>}</>}{message.file&&<a href={message.file.data} download={message.file.name} className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs hover:bg-white/15"><FileUp className="size-4"/>{message.file.name}</a>}</div>)}<div ref={chatEndRef}/></div>
             <form onSubmit={(event)=>void sendChat(event)} className="border-t border-white/10 p-3"><div className="flex gap-2"><input value={chatText} onChange={(event)=>setChatText(event.target.value)} disabled={!allowChat} maxLength={2000} placeholder={allowChat?"Send a message":"The host turned off chat"} className="min-w-0 flex-1 rounded-full border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm outline-none focus:border-white/25 disabled:opacity-50"/><button disabled={!allowChat||!chatText.trim()} className="rounded-full bg-white px-4 text-sm font-semibold text-black disabled:opacity-40">Send</button></div><div className="mt-2 flex items-center justify-between"><div className="flex gap-1">{["👍","❤️","😂","👏"].map((emoji)=><button type="button" key={emoji} onClick={()=>send({type:"chat",text:emoji})} className="rounded-lg px-2 py-1 hover:bg-white/10">{emoji}</button>)}</div><label className="cursor-pointer rounded-lg p-2 text-white/65 hover:bg-white/10" title="Share a small file"><FileUp className="size-4"/><input type="file" className="hidden" onChange={(event)=>{const file=event.target.files?.[0];if(file)void sendChat(undefined,file);event.target.value="";}}/></label></div><p className="mt-1 text-[10px] text-white/35">Small files up to 450 KB</p></form>
           </>}
         </aside>}

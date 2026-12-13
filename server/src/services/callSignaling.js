@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import callRoomModel from "../models/callRoom.model.js";
 import userModel from "../models/user.model.js";
@@ -11,9 +11,24 @@ const send = (socket, payload) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
 };
 
+function iceServersFor(userId) {
+    const servers = [{ urls: "stun:stun.l.google.com:19302" }];
+    const urls = String(process.env.TURN_URL || "").split(",").map((value) => value.trim()).filter(Boolean);
+    const sharedSecret = process.env.TURN_SHARED_SECRET;
+    if (!urls.length || !sharedSecret) return servers;
+
+    const username = `${Math.floor(Date.now() / 1000) + 12 * 60 * 60}:${userId}`;
+    const credential = createHmac("sha1", sharedSecret).update(username).digest("base64");
+    servers.push({ urls, username, credential });
+    return servers;
+}
+
 export function attachCallSignaling(server) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
     const activeRooms = new Map();
+    if (process.env.NODE_ENV === "production" && (!process.env.TURN_URL || !process.env.TURN_SHARED_SECRET)) {
+        console.warn("Call TURN service is not configured. Calls may fail on networks that block direct peer connections.");
+    }
 
     server.on("upgrade", (request, socket, head) => {
         const pathname = new URL(request.url || "/", "http://localhost").pathname;
@@ -83,9 +98,9 @@ export function attachCallSignaling(server) {
                     roomPeers.set(peer.id, peer);
                     activeRooms.set(roomId, roomPeers);
 
-                    send(socket, { type: "joined", peerId: peer.id, role: peer.role, roomId, allowChat: room.allowChat, allowScreenShare: room.allowScreenShare, participants: [...roomPeers.values()].filter((item) => item.id !== peer.id).map(({ id, userId, name, role, muted, cameraOff, handRaised }) => ({ peerId: id, userId, name, role, muted, cameraOff, handRaised })) });
+                    send(socket, { type: "joined", peerId: peer.id, role: peer.role, roomId, iceServers: iceServersFor(peer.userId), allowChat: room.allowChat, allowScreenShare: room.allowScreenShare, participants: [...roomPeers.values()].filter((item) => item.id !== peer.id).map(({ id, name, role, muted, cameraOff, handRaised }) => ({ peerId: id, name, role, muted, cameraOff, handRaised })) });
                     for (const other of roomPeers.values()) {
-                        if (other.id !== peer.id) send(other.socket, { type: "participant-joined", participant: { peerId: peer.id, userId: peer.userId, name: peer.name, role: peer.role, muted: peer.muted, cameraOff: peer.cameraOff, handRaised: peer.handRaised } });
+                        if (other.id !== peer.id) send(other.socket, { type: "participant-joined", participant: { peerId: peer.id, name: peer.name, role: peer.role, muted: peer.muted, cameraOff: peer.cameraOff, handRaised: peer.handRaised } });
                     }
                 } catch (error) {
                     console.error("Call signaling join error:", error);

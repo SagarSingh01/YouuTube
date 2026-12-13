@@ -12,6 +12,7 @@ import {
     requireCommentModerator,
     resolveCommentReport,
     translateComment,
+    translateCallMessage,
 } from "../controllers/comment.controller.js";
 import verifyFirebase, { optionalFirebase } from "../middleware/verifyFirebase.js";
 
@@ -29,5 +30,6 @@ router.post("/editcomment/:id", editcomment);
 router.post("/:id/reaction", reactToComment);
 router.post("/:id/report", reportComment);
 router.post("/translate", translateComment);
+router.post("/translate-text", translateCallMessage);
 
 export default router;

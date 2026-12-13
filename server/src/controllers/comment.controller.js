@@ -7,6 +7,7 @@ import commentRateWindowModel from "../models/commentRateWindow.model.js";
 import commentReportModel from "../models/commentReport.model.js";
 import userModel from "../models/user.model.js";
 import { moderateComment, normalizeCommentText } from "../services/commentModeration.js";
+import { normalizeLanguage, translateText } from "../services/translation.js";
 
 const CAPTCHA_AFTER_POSTS = 4;
 const MAX_ATTEMPTS_PER_WINDOW = 12;
@@ -97,11 +98,6 @@ export function isCommentModerator(account) {
 export function requireCommentModerator(req, res, next) {
     if (!isCommentModerator(req.account)) return res.status(403).json({ message: "Administrator access is not enabled for this account." });
     return next();
-}
-
-function normalizeLanguage(value) {
-    const language = String(value || "auto").trim();
-    return language === "auto" || /^[a-z]{2,3}(?:[-_][a-zA-Z0-9]{2,8})?$/u.test(language) ? language.slice(0, 12) : "auto";
 }
 
 function mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId) {
@@ -398,6 +394,8 @@ export const translateComment = async (req, res) => {
     const target = normalizeLanguage(req.body.targetLanguage);
     if (!validCommentKey(commentId) || target === "auto") return res.status(400).json({ message: "Choose a target language." });
     try {
+        const translationAttempts = await incrementRateWindow(req.account._id, "translate", 60_000);
+        if (translationAttempts.count > 30) return res.status(429).json({ message: "Translation limit reached. Try again in a minute." });
         const comment = await findCommentByKey(commentId, { isDeleted: false, isHidden: false }).select("_id commentbody language translations version");
         if (!comment) return res.status(404).json({ message: "This comment is no longer available to translate." });
         const internalCommentId = comment._id;
@@ -411,66 +409,8 @@ export const translateComment = async (req, res) => {
             return res.status(200).json({ translatedText: text, detectedSourceLanguage: source, sameLanguage: true });
         }
 
-        const translationAttempts = await incrementRateWindow(req.account._id, "translate", 60_000);
-        if (translationAttempts.count > 30) return res.status(429).json({ message: "Translation limit reached. Try again in a minute." });
-
-        let translatedText = "";
-        let detectedSourceLanguage = source;
-        let googleFailure = null;
-        if (process.env.GOOGLE_TRANSLATE_API_KEY) {
-            const endpoint = new URL("https://translation.googleapis.com/language/translate/v2");
-            endpoint.searchParams.set("key", process.env.GOOGLE_TRANSLATE_API_KEY);
-            const payload = { q: text, target, format: "text" };
-            if (source !== "auto") payload.source = source.replace("_", "-");
-            const response = await fetch(endpoint, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-                signal: AbortSignal.timeout(8000),
-            });
-            const result = await response.json();
-            if (response.ok) {
-                translatedText = result.data?.translations?.[0]?.translatedText || "";
-                detectedSourceLanguage = result.data?.translations?.[0]?.detectedSourceLanguage || source;
-            } else {
-                googleFailure = result.error?.message || `HTTP ${response.status}`;
-            }
-        }
-
-        // Google's paid key is optional for development. MyMemory provides a small,
-        // anonymous fallback for short public comments when no key is configured.
-        if (!translatedText) {
-            if (Buffer.byteLength(text, "utf8") > 500) {
-                return res.status(process.env.GOOGLE_TRANSLATE_API_KEY ? 502 : 413).json({
-                    message: process.env.GOOGLE_TRANSLATE_API_KEY
-                        ? "The translation service could not translate this comment. Try again shortly."
-                        : "This free translation fallback supports comments up to 500 bytes. Configure GOOGLE_TRANSLATE_API_KEY for longer comments.",
-                });
-            }
-            const from = source === "auto" ? "autodetect" : source.replace("_", "-");
-            const to = target === "zh" ? "zh-CN" : target.replace("_", "-");
-            const endpoint = new URL("https://api.mymemory.translated.net/get");
-            endpoint.searchParams.set("q", text);
-            endpoint.searchParams.set("langpair", `${from}|${to}`);
-            try {
-                const response = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
-                const result = await response.json();
-                translatedText = String(result.responseData?.translatedText || "");
-                if (!response.ok || Number(result.responseStatus) !== 200 || !translatedText) {
-                    const status = response.status === 429 ? 429 : 502;
-                    console.warn("MyMemory comment translation was unavailable:", result.responseDetails || response.status);
-                    return res.status(status).json({ message: "Translation is temporarily unavailable. Try again shortly." });
-                }
-                translatedText = translatedText.replace(/&amp;/gi, "&").replace(/&#39;|&apos;/gi, "'").replace(/&quot;/gi, '"');
-                const match = (result.matches || []).find((entry) => entry.source);
-                if (source === "auto" && match?.source) detectedSourceLanguage = normalizeLanguage(match.source);
-            } catch (error) {
-                console.warn("MyMemory comment translation request failed.", googleFailure ? "Google fallback also failed." : "");
-                return res.status(502).json({ message: "Translation could not reach the translation service. Try again shortly." });
-            }
-        }
-
-        if (!translatedText) return res.status(502).json({ message: "No translation was returned. Try again shortly." });
+        const translation = await translateText({ text, sourceLanguage: source, targetLanguage: target });
+        const { translatedText, detectedSourceLanguage } = translation;
         const cacheUpdate = { [`translations.${target}`]: translatedText };
         if (source === "auto" && detectedSourceLanguage !== "auto") cacheUpdate.language = normalizeLanguage(detectedSourceLanguage);
         const cacheResult = await commentModel.updateOne({ _id: internalCommentId, version: comment.version, isDeleted: false, isHidden: false }, { $set: cacheUpdate });
@@ -478,7 +418,20 @@ export const translateComment = async (req, res) => {
         return res.status(200).json({ translatedText, detectedSourceLanguage });
     } catch (error) {
         console.error("Comment translation request failed:", error.message);
-        return res.status(502).json({ message: "Translation could not reach the translation service. Try again shortly." });
+        return res.status(error.status || 502).json({ message: error.message || "Translation could not reach the translation service. Try again shortly." });
+    }
+};
+
+export const translateCallMessage = async (req, res) => {
+    try {
+        const text = String(req.body.text || "").trim();
+        const targetLanguage = normalizeLanguage(req.body.targetLanguage);
+        const attempts = await incrementRateWindow(req.account._id, "call-translate", 60_000);
+        if (attempts.count > 30) return res.status(429).json({ message: "Translation limit reached. Try again in a minute." });
+        const translation = await translateText({ text, targetLanguage });
+        return res.status(200).json(translation);
+    } catch (error) {
+        return res.status(error.status || 502).json({ message: error.message || "Translation could not reach the translation service. Try again shortly." });
     }
 };
 

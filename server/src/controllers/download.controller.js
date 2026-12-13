@@ -59,7 +59,23 @@ export async function getDownloads(req, res) {
             quotaFor(req.account._id),
         ]);
         const { membership, ...remainingQuota } = quota;
-        return res.status(200).json({ downloads: downloads.filter((item) => item.video), quota: { ...remainingQuota, planExpiresAt: membership?.expiresAt || null } });
+        const publicDownloads = downloads.filter((item) => item.video).map((item) => ({
+            _id: String(item._id),
+            status: item.status,
+            plan: item.plan,
+            fileSize: item.fileSize,
+            requestedAt: item.requestedAt,
+            browser: item.browser,
+            device: item.device,
+            video: {
+                _id: String(item.video._id),
+                videoTitle: item.video.videoTitle,
+                fileName: item.video.fileName,
+                fileSize: item.video.fileSize,
+                thumbnailPath: item.video.thumbnailPath,
+            },
+        }));
+        return res.status(200).json({ downloads: publicDownloads, quota: { ...remainingQuota, planExpiresAt: membership?.expiresAt || null } });
     } catch (error) {
         console.error("Download history lookup failed:", error.message);
         return res.status(500).json({ message: "Unable to load your downloads." });
@@ -95,7 +111,6 @@ async function respondWithExistingAuthorization(res, claim, userId, limit) {
     const usage = await downloadUsageModel.findOne({ user: userId, dayKey: record.dayKey }).select("count").lean();
     const used = usage?.count || 0;
     return res.status(200).json({
-        downloadId: record._id,
         downloadUrl: createDownloadLink(record._id, userId),
         status: "authorized",
         fileSize: record.fileSize,
@@ -160,7 +175,13 @@ export async function authorizeDownload(req, res) {
             if (expiredRecord) await releaseFailedDownload(expiredRecord);
         }
         claim = await downloadClaimModel.findOneAndUpdate(
-            { _id: claim._id, status: { $in: ["failed", "authorized", "preparing"] } },
+            {
+                _id: claim._id,
+                $or: [
+                    { status: "failed" },
+                    { status: "preparing", updatedAt: { $lte: new Date(now.getTime() - 5 * 60 * 1000) } },
+                ],
+            },
             { $set: { status: "preparing", download: null, authorizationExpiresAt: null } },
             { new: true },
         );
@@ -192,12 +213,16 @@ export async function authorizeDownload(req, res) {
             await downloadClaimModel.updateOne({ _id: claim._id, status: "preparing" }, { $set: { status: "failed" } });
             throw error;
         }
-        await downloadClaimModel.updateOne(
+        const claimAuthorization = await downloadClaimModel.updateOne(
             { _id: claim._id, status: "preparing" },
             { $set: { status: "authorized", download: record._id, authorizationExpiresAt: new Date(Date.now() + 10 * 60 * 1000) } },
         );
+        if (!claimAuthorization.modifiedCount) {
+            await downloadModel.updateOne({ _id: record._id, status: "authorized" }, { $set: { status: "failed" } });
+            await downloadUsageModel.updateOne({ user: userId, dayKey, count: { $gt: 0 } }, { $inc: { count: -1 } });
+            return res.status(409).json({ message: "Another download request is already active for this video." });
+        }
         return res.status(200).json({
-            downloadId: record._id,
             downloadUrl: createDownloadLink(record._id, userId),
             status: "authorized",
             fileSize: record.fileSize,

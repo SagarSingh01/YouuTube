@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  distDir: process.env.NEXT_BUILD_DIST_DIR || ".next",
   async headers() {
     return [{
       source: "/:path*",
