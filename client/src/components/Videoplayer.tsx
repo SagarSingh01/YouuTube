@@ -23,7 +23,7 @@ interface Video {
     captions?: CaptionTrack[];
     renditions?: VideoRendition[];
 }
-interface VideoPlayerProps { video: Video; nextVideo?: Video | null; onPlaybackError?: () => void; }
+interface VideoPlayerProps { video: Video; nextVideo?: Video | null; }
 
 const SPEEDS = [0.5, 1, 1.25, 1.5, 2];
 const PROGRESS_KEY = "youtube-watch-progress:";
@@ -37,14 +37,15 @@ function formatTime(seconds: number) {
     return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}` : `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-export default function VideoPlayer({ video, nextVideo, onPlaybackError }: VideoPlayerProps) {
+export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
     const router = useRouter();
     const { user } = useAuth();
     const playerRef = useRef<HTMLDivElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const previewRef = useRef<HTMLVideoElement>(null);
     const autoPlayAttemptedRef = useRef(false);
-    const sourceSwitchRef = useRef<{ time: number; wasPlaying: boolean; previousUrl: string; fallback?: boolean } | null>(null);
+    const sourceSwitchRef = useRef<{ time: number; wasPlaying: boolean; previousUrl: string } | null>(null);
+    const failedSourceUrlsRef = useRef(new Set<string>());
     const lastSurfaceTapRef = useRef<{ at: number; timer: number } | null>(null);
     const [error, setError] = useState("");
     const [isPlaying, setIsPlaying] = useState(false);
@@ -372,7 +373,7 @@ export default function VideoPlayer({ video, nextVideo, onPlaybackError }: Video
             onPointerMove={() => { setControlsVisible(true); setActivity((value) => value + 1); }}
             onPointerLeave={() => { if (isPlaying) setControlsVisible(false); setPreviewTime(null); }}
         >
-            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center">{video.isDemo ? <><LoaderCircle className="size-8 animate-spin text-white/80"/><p className="font-medium text-white/85">Removing unavailable sample…</p></> : <><p className="font-semibold">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button onClick={() => { setError(""); void play(); }} className="rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></>}</div> : <>
+            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center"><p className="font-semibold text-white">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button type="button" onClick={() => { failedSourceUrlsRef.current.clear(); sourceSwitchRef.current = null; setActiveSourceUrl(video.filePath); setError(""); }} className="cursor-pointer rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></div> : <>
                 <video
                     ref={videoRef}
                     key={video._id}
@@ -420,21 +421,24 @@ export default function VideoPlayer({ video, nextVideo, onPlaybackError }: Video
                         if (nextVideo && autoPlayNext) setCountdown(8);
                     }}
                     onError={() => {
-                        const sourceSwitch = sourceSwitchRef.current;
-                        if (sourceSwitch) {
-                            if (sourceSwitch.fallback) {
-                                sourceSwitchRef.current = null;
-                                setError("Check that the video file is available on the server.");
-                                onPlaybackError?.();
-                            } else {
-                                sourceSwitchRef.current = { ...sourceSwitch, fallback: true };
-                                setActiveSourceUrl(sourceSwitch.previousUrl);
-                                toast.error("That video quality is unavailable. The previous quality was restored.");
-                            }
+                        failedSourceUrlsRef.current.add(activeSourceUrl);
+                        const alternateSource = sourceOptions.find((source) => !failedSourceUrlsRef.current.has(source.url));
+                        if (alternateSource) {
+                            const element = videoRef.current;
+                            sourceSwitchRef.current = {
+                                time: element?.currentTime || currentTime,
+                                wasPlaying: true,
+                                previousUrl: activeSourceUrl,
+                            };
+                            setError("");
+                            setIsBuffering(true);
+                            setActiveSourceUrl(alternateSource.url);
+                            toast.info(`Trying the ${alternateSource.label} video source.`);
                             return;
                         }
-                        setError("Check that the video file is available on the server.");
-                        onPlaybackError?.();
+                        sourceSwitchRef.current = null;
+                        setIsBuffering(false);
+                        setError("This video source could not be loaded. Try again or choose another video.");
                     }}
                     className="size-full bg-black object-contain"
                 >

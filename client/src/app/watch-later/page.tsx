@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Play, Clock } from "lucide-react";
 import { API, useAuth } from "@/lib/AuthContext";
+import { CenteredLoading } from "@/components/CenteredStatus";
 
 interface Video {
     _id: string;
@@ -57,9 +58,9 @@ export default function WatchLaterPage() {
 
     if (authLoading || (Boolean(user?._id) && loading)) {
         return (
-            <div className="min-h-screen bg-background p-6 md:ml-56">
-                Loading Watch Later...
-            </div>
+            <main className="min-h-screen bg-background md:ml-56">
+                <CenteredLoading message="Loading Watch Later…" detail="Fetching your saved videos." />
+            </main>
         );
     }
 

@@ -13,6 +13,7 @@ import callRoutes from "./routes/call.routes.js"
 import membershipRoutes from "./routes/membership.routes.js"
 import { streamMedia } from "./controllers/video.controller.js"
 import downloadRoutes from "./routes/download.routes.js"
+import { uploadDirectory } from "./lib/storagePaths.js";
 
 const app = express();
 if (process.env.TRUST_PROXY) {
@@ -54,8 +55,7 @@ app.use(cors(corsOption));
 app.use(express.json({ limit: "700kb" }));
 
 // Serve uploaded videos
-const uploadPath = path.resolve(process.cwd(), "uploads");
-app.use("/uploads/thumbnails", express.static(path.join(uploadPath, "thumbnails"), { maxAge: "1d", immutable: true }));
+app.use("/uploads/thumbnails", express.static(path.join(uploadDirectory, "thumbnails"), { maxAge: "1d", immutable: true }));
 app.get("/media/:videoId", streamMedia);
 
 // Routes

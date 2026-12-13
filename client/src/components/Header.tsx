@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
-    Bell, Check, Clock3, Download, History, LogOut, Menu, Mic, Moon,
+    Bell, BellOff, Clock3, Download, History, LogOut, Menu, Mic, Moon,
     Plus, Search, Settings, ShieldCheck, Sun, ThumbsUp, UserRound, Video,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -65,9 +65,9 @@ function NotificationMenu() {
                 <DropdownMenuLabel className="px-4 py-3 text-base font-semibold">Notifications</DropdownMenuLabel>
                 <DropdownMenuSeparator className="m-0" />
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-8 text-center">
-                    <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"><Check className="size-6" /></span>
-                    <p className="text-sm font-medium">You’re all caught up</p>
-                    <p className="mt-1 max-w-56 text-xs leading-5 text-muted-foreground">New activity from your channels will show up here.</p>
+                    <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"><BellOff className="size-6" /></span>
+                    <p className="text-sm font-medium">No notifications</p>
+                    <p className="mt-1 max-w-56 text-xs leading-5 text-muted-foreground">You’re all caught up. New activity will appear here.</p>
                 </div>
             </DropdownMenuContent>
         </DropdownMenu>

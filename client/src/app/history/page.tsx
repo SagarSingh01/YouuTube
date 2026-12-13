@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API, useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
+import { CenteredLoading } from "@/components/CenteredStatus";
 
 interface Video {
     _id: string;
@@ -215,6 +216,10 @@ function Page() {
             : `${backendUrl}${filePath}`;
     };
 
+    if (viewLoading) {
+        return <main className="min-h-screen bg-background text-foreground md:ml-56"><CenteredLoading message="Loading your watch history…" detail="Fetching the videos you’ve watched." /></main>;
+    }
+
     return (
         <main className="min-h-screen bg-background text-foreground md:ml-56">
             <div className="mx-auto max-w-[1600px] px-5 py-8 sm:px-8 lg:px-10">
@@ -256,13 +261,6 @@ function Page() {
                                 className="h-11 rounded-full border-border bg-muted/40 pl-11 focus-visible:bg-background"
                             />
                         </div>
-
-                        {/* Loading */}
-                        {viewLoading && (
-                            <div className="py-20 text-center text-sm text-muted-foreground">
-                                Loading your watch history...
-                            </div>
-                        )}
 
                         {/* Error */}
                         {!viewLoading && error && (

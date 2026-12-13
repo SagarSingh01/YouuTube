@@ -63,13 +63,6 @@ function Videocard({ video, onDeleted }: VideocardProps) {
             : video.thumbnailPath ? `${backendUrl}${video.thumbnailPath}` : "";
     const channelHref = video.channel?._id ? `/channel/${video.channel._id}` : undefined;
 
-    function removeUnavailableSample() {
-        if (!video.isDemo) return;
-        void API.post(`/api/video/${video._id}/unavailable`).catch(() => {});
-        onDeleted?.(video._id);
-        window.dispatchEvent(new CustomEvent("youutube:video-deleted", { detail: { videoId: video._id } }));
-    }
-
     function formatDuration(seconds: number) {
         if (!Number.isFinite(seconds) || seconds <= 0) return "";
         const total = Math.floor(seconds);
@@ -120,12 +113,12 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         src={videoUrl}
                         preload="metadata"
                         onLoadedMetadata={(event) => { const player = event.currentTarget; if (player.duration > 0) setDuration((current) => current || player.duration); }}
-                        onError={removeUnavailableSample}
+                        onError={(event) => { event.currentTarget.style.display = "none"; }}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]"
                         muted
                     /> : <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/20 via-muted to-primary/5"><Play className="size-10 text-primary/70" /></div>}
                     {thumbnailUrl && videoUrl && previewing && <video key={video._id} src={videoUrl} autoPlay loop muted playsInline preload="none" aria-hidden="true" tabIndex={-1} onError={(event) => { event.currentTarget.style.display = "none"; }} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
-                    {!duration && thumbnailUrl && videoUrl && <video src={videoUrl} preload="metadata" muted playsInline aria-hidden="true" tabIndex={-1} onLoadedMetadata={(event) => { const seconds = event.currentTarget.duration; if (seconds > 0) setDuration(seconds); }} onError={removeUnavailableSample} className="pointer-events-none absolute size-px opacity-0" />}
+                    {!duration && thumbnailUrl && videoUrl && <video src={videoUrl} preload="metadata" muted playsInline aria-hidden="true" tabIndex={-1} onLoadedMetadata={(event) => { const seconds = event.currentTarget.duration; if (seconds > 0) setDuration(seconds); }} className="pointer-events-none absolute size-px opacity-0" />}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/20">
                         <span className={`flex size-12 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-lg transition-all ${previewing ? "scale-90 opacity-0" : "scale-95 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}><Play className="ml-0.5 size-5 fill-current" /></span>
                     </div>

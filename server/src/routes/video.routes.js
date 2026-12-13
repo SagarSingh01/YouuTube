@@ -4,9 +4,10 @@ import fs from "fs";
 import path from "path";
 import verifyFirebase, { optionalFirebase } from "../middleware/verifyFirebase.js";
 import { deleteVideo, getAllVideo, getChannelVideos, getVideo, getVideoSuggestions, reportUnavailableDemoVideo, uploadVideo } from "../controllers/video.controller.js";
+import { uploadDirectory } from "../lib/storagePaths.js";
 
 const router = express.Router();
-const temporaryDirectory = path.resolve(process.cwd(), "uploads", "tmp");
+const temporaryDirectory = path.join(uploadDirectory, "tmp");
 fs.mkdirSync(temporaryDirectory, { recursive: true });
 
 const upload = multer({

@@ -9,8 +9,9 @@ import userModel from "../models/user.model.js";
 import { activeMembership } from "../services/membershipAccess.js";
 import { isAssetSignatureValid, signedMediaPath } from "../services/mediaAccess.js";
 import { hasPlanAccess, PLAN_RANK } from "../services/membershipPlans.js";
+import { uploadDirectory } from "../lib/storagePaths.js";
 
-const uploadRoot = path.resolve(process.cwd(), "uploads");
+const uploadRoot = uploadDirectory;
 const demoVideosEnabled = process.env.DEMO_VIDEO_FEED !== "false";
 const demoVisibilityFilter = demoVideosEnabled ? {} : { isDemo: { $ne: true } };
 const unavailableReports = new Map();

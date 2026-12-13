@@ -92,7 +92,11 @@ Never commit `.env`, `.env.local`, private keys, payment secrets, database crede
 
 ## Production deployment notes
 
+- Set the frontend `NEXT_PUBLIC_BACKEND_URL` to the deployed API's full HTTPS origin, and set every `NEXT_PUBLIC_FIREBASE_*` value to the same Firebase project that the API verifies. These `NEXT_PUBLIC_` values are embedded when the frontend is built, so rebuild and redeploy after changing them.
+- Set the API `CLIENT_URL` to the exact deployed frontend origin (scheme and host, without a trailing slash) and `FIREBASE_PROJECT_ID` to the matching Firebase project ID. Add the deployed frontend hostname to Firebase Authentication's Authorized domains and enable Google sign-in for that project.
+- Firebase Authentication uses browser-local persistence. The app caches only the signed-in profile fields in that browser so a temporary API interruption does not make the account menu appear signed out after refresh; protected actions still require a valid Firebase token and the API.
 - Store uploaded videos and thumbnails in private durable object storage before using ephemeral or multi-instance hosting. The current upload storage is on the API server's filesystem.
+- Runtime uploads, temporary files, and `.env` files are excluded from Git. The public demo catalog is seeded by the API and uses CC0/NASA public media sources instead of private creator uploads.
 - Configure `MEDIA_SIGNING_SECRET`, the exact frontend origin in `CLIENT_URL`, Firebase authorized domains, MongoDB network access, and HTTPS before deployment.
 - Keep Razorpay in test mode until payment, failure, cancellation, duplicate-attempt, and verification flows have been exercised. Live keys require the explicit server setting `RAZORPAY_ALLOW_LIVE=true`.
 - Configure a TURN server and test real devices and restrictive networks before relying on WebRTC calls.

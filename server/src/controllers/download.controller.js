@@ -9,8 +9,9 @@ import videoModel from "../models/video.model.js";
 import { activeMembership } from "../services/membershipAccess.js";
 import { assetSignature, isAssetSignatureValid } from "../services/mediaAccess.js";
 import { hasPlanAccess, istDayKey, MEMBERSHIP_PLANS } from "../services/membershipPlans.js";
+import { uploadDirectory } from "../lib/storagePaths.js";
 
-const uploadRoot = path.resolve(process.cwd(), "uploads");
+const uploadRoot = uploadDirectory;
 
 function deviceInfo(userAgent = "") {
     const browser = /Edg\//.test(userAgent) ? "Edge" : /Firefox\//.test(userAgent) ? "Firefox" : /Chrome\//.test(userAgent) ? "Chrome" : /Safari\//.test(userAgent) ? "Safari" : "Unknown";

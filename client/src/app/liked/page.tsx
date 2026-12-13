@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API, useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
+import { CenteredLoading } from "@/components/CenteredStatus";
 
 interface Video {
     _id: string;
@@ -118,8 +119,8 @@ export default function Page() {
 
     if (viewLoading) {
         return (
-            <main className="min-h-screen bg-background p-6 md:ml-56">
-                Loading liked videos...
+            <main className="min-h-screen bg-background md:ml-56">
+                <CenteredLoading message="Loading liked videos…" detail="Fetching your saved likes." />
             </main>
         );
     }

@@ -199,10 +199,11 @@ async function refreshNasaCatalog() {
         if (!videos.length) return;
         const activeKeys = videos.map((video) => video.demoKey);
         for (const video of videos) {
+            const { _id, ...videoFields } = video;
             await videoModel.updateOne(
                 { demoKey: video.demoKey },
                 { $set: {
-                    ...video,
+                    ...videoFields,
                     videoChannel: openChannel.name,
                     channelId: openChannel._id,
                     uploader: openChannel.owner.toString(),
@@ -212,7 +213,7 @@ async function refreshNasaCatalog() {
                     isPremium: false,
                     isDemo: true,
                     status: "active",
-                } },
+                }, $setOnInsert: { _id } },
                 { upsert: true },
             );
         }
@@ -230,11 +231,11 @@ export async function ensureDemoCatalog() {
     }
 
     const { channel: fallbackChannel, ...fallbackVideo } = staticFallback;
+    const fallbackId = new mongoose.Types.ObjectId("66f200000000000000000005");
     await videoModel.updateOne(
         { demoKey: fallbackVideo.demoKey },
         { $set: {
             ...fallbackVideo,
-            _id: new mongoose.Types.ObjectId("66f200000000000000000005"),
             videoChannel: fallbackChannel.name,
             channelId: fallbackChannel._id,
             uploader: fallbackChannel.owner.toString(),
@@ -245,7 +246,7 @@ export async function ensureDemoCatalog() {
             isPremium: false,
             isDemo: true,
             status: "active",
-        } },
+        }, $setOnInsert: { _id: fallbackId } },
         { upsert: true },
     );
 

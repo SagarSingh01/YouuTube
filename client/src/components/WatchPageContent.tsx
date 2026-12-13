@@ -7,6 +7,8 @@ import RelatedVideos from "@/components/Relatedvideo";
 import VideoPlayer from "@/components/Videoplayer";
 import { API, useAuth } from "@/lib/AuthContext";
 import Videoinfo from "@/components/Videoinfo";
+import { CenteredLoading, CenteredNotice } from "@/components/CenteredStatus";
+import { watchUrl } from "@/lib/urls";
 
 interface Video {
     _id: string;
@@ -40,32 +42,58 @@ export default function WatchPageContent({ id }: { id: string }) {
     const [videos, setVideos] = useState<Video[]>([]);
     const [video, setVideo] = useState<Video | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const historyRequestRef = useRef<string | null>(null);
 
     useEffect(() => {
         let active = true;
         async function fetchVideos() {
             setLoading(true);
+            setLoadError("");
             try {
-                const [selected, collection] = await Promise.all([
+                const [selectedResult, collectionResult] = await Promise.allSettled([
                     API.get(`/api/video/${encodeURIComponent(id)}`),
                     API.get("/api/video/get"),
                 ]);
                 if (!active) return;
-                setVideos(Array.isArray(collection.data.videos) ? collection.data.videos : []);
-                setVideo(selected.data.video || null);
+                const availableVideos = collectionResult.status === "fulfilled" && Array.isArray(collectionResult.value.data.videos)
+                    ? collectionResult.value.data.videos as Video[]
+                    : [];
+                setVideos(availableVideos);
+                const selectedVideo = selectedResult.status === "fulfilled" ? selectedResult.value.data.video as Video | undefined : undefined;
+                if (selectedVideo) {
+                    setVideo(selectedVideo);
+                    return;
+                }
+
+                const selectedStatus = selectedResult.status === "rejected" ? selectedResult.reason?.response?.status : 404;
+                const staleLink = selectedStatus === 400 || selectedStatus === 404;
+                const playableSample = staleLink ? availableVideos.find((item) => item.isDemo && item._id !== id) : undefined;
+                if (playableSample) {
+                    setVideo(playableSample);
+                    router.replace(watchUrl(playableSample._id));
+                    return;
+                }
+
+                setVideo(null);
+                setLoadError(selectedStatus === 403
+                    ? "This video requires a paid membership to watch."
+                    : selectedStatus && selectedStatus !== 404
+                        ? "The video service could not load this video. Please try again shortly."
+                        : "This video is no longer available.");
             } catch (error) {
                 if (!active) return;
                 console.error("Video could not be loaded:", error);
                 setVideo(null);
                 setVideos([]);
+                setLoadError("The video service could not load this video. Please try again shortly.");
             } finally {
                 if (active) setLoading(false);
             }
         }
         void fetchVideos();
         return () => { active = false; };
-    }, [id]);
+    }, [id, router]);
 
     useEffect(() => {
         if (!video || !user?._id) return;
@@ -80,18 +108,14 @@ export default function WatchPageContent({ id }: { id: string }) {
 
     const relatedVideos = videos.filter((item) => item._id !== id);
 
-    if (loading) return <div className="p-6 text-sm text-muted-foreground">Loading video…</div>;
-    if (!video) return <div className="p-6 text-sm text-muted-foreground">This video could not be found.</div>;
+    if (loading) return <CenteredLoading message="Fetching your video…" detail="This should only take a moment." />;
+    if (!video) return <CenteredNotice title={loadError || "Video not found"} detail="Check the link or choose another video from the library." />;
 
     return (
         <div className="min-h-screen bg-background p-3 sm:p-4 md:p-6">
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
                 <div className="min-w-0 space-y-4">
-                    <VideoPlayer key={video._id} video={video} nextVideo={relatedVideos[0] || null} onPlaybackError={() => {
-                        if (!video.isDemo) return;
-                        window.dispatchEvent(new CustomEvent("youutube:video-deleted", { detail: { videoId: video._id } }));
-                        void API.post(`/api/video/${video._id}/unavailable`).catch(() => {}).finally(() => router.replace("/"));
-                    }} />
+                    <VideoPlayer key={video._id} video={video} nextVideo={relatedVideos[0] || null} />
                     <Videoinfo key={video._id} video={video} />
                     <Comments videoId={id} />
                 </div>
