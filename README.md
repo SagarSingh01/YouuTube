@@ -92,6 +92,8 @@ Never commit `.env`, `.env.local`, private keys, payment secrets, database crede
 
 ## Production deployment notes
 
+- **Render API service:** set the root directory to `server`, build command to `npm ci`, start command to `npm start`, and health check path to `/health`. Set `MONGO_URI`, `FIREBASE_PROJECT_ID`, the exact web origin in `CLIENT_URL`, and a stable `MEDIA_SIGNING_SECRET` of at least 32 characters. Keep `DEMO_VIDEO_FEED` unset or set it to `true` to enable public samples.
+- **Render web service:** set the root directory to `client`, build command to `npm ci && npm run build`, and start command to `npm start`. Set `NEXT_PUBLIC_BACKEND_URL` to the API's HTTPS origin plus all `NEXT_PUBLIC_FIREBASE_*` values. Rebuild after changing any `NEXT_PUBLIC_` variable.
 - Set the frontend `NEXT_PUBLIC_BACKEND_URL` to the deployed API's full HTTPS origin, and set every `NEXT_PUBLIC_FIREBASE_*` value to the same Firebase project that the API verifies. These `NEXT_PUBLIC_` values are embedded when the frontend is built, so rebuild and redeploy after changing them.
 - Set the API `CLIENT_URL` to the exact deployed frontend origin (scheme and host, without a trailing slash) and `FIREBASE_PROJECT_ID` to the matching Firebase project ID. Add the deployed frontend hostname to Firebase Authentication's Authorized domains and enable Google sign-in for that project.
 - Firebase Authentication uses browser-local persistence. The app caches only the signed-in profile fields in that browser so a temporary API interruption does not make the account menu appear signed out after refresh; protected actions still require a valid Firebase token and the API.

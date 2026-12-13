@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem,
     DropdownMenuSeparator, DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import Channeldialogue from "./Channeldialogue";
@@ -56,21 +56,39 @@ function SuggestionList({ suggestions, onChoose, id }: { suggestions: SearchSugg
 }
 
 function NotificationMenu() {
+    const [open, setOpen] = useState(false);
+    const panelRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const closeOnOutsideClick = (event: PointerEvent) => {
+            if (!panelRef.current?.contains(event.target as Node)) setOpen(false);
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("pointerdown", closeOnOutsideClick);
+        document.addEventListener("keydown", closeOnEscape);
+        return () => {
+            document.removeEventListener("pointerdown", closeOnOutsideClick);
+            document.removeEventListener("keydown", closeOnEscape);
+        };
+    }, [open]);
+
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger aria-label="Notifications" title="Notifications" className="relative flex size-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div ref={panelRef} className="relative">
+            <button type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded={open} title="Notifications" onClick={() => setOpen((current) => !current)} className="flex size-10 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Bell className="size-5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={8} className="w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-popover p-0 text-popover-foreground shadow-2xl">
-                <DropdownMenuLabel className="px-4 py-3 text-base font-semibold">Notifications</DropdownMenuLabel>
-                <DropdownMenuSeparator className="m-0" />
+            </button>
+            {open && <section role="dialog" aria-label="Notifications" className="absolute right-0 top-12 z-[80] w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl">
+                <h2 className="border-b border-border px-4 py-3 text-base font-semibold">Notifications</h2>
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-8 text-center">
                     <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"><BellOff className="size-6" /></span>
                     <p className="text-sm font-medium">No notifications</p>
                     <p className="mt-1 max-w-56 text-xs leading-5 text-muted-foreground">You’re all caught up. New activity will appear here.</p>
                 </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
+            </section>}
+        </div>
     );
 }
 

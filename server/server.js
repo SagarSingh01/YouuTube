@@ -27,7 +27,13 @@ try {
     console.error(details)
     process.exit(1)
 }
-if (process.env.DEMO_VIDEO_FEED !== "false") await ensureDemoCatalog()
+if (process.env.DEMO_VIDEO_FEED !== "false") {
+    try {
+        await ensureDemoCatalog()
+    } catch (error) {
+        console.error("Demo samples could not be seeded; continuing API startup:", error.message)
+    }
+}
 
 const PORT = process.env.PORT || 1000
 

@@ -54,6 +54,8 @@ app.use(cors(corsOption));
 
 app.use(express.json({ limit: "700kb" }));
 
+app.get("/health", (_request, response) => response.status(200).json({ status: "ok" }));
+
 // Serve uploaded videos
 app.use("/uploads/thumbnails", express.static(path.join(uploadDirectory, "thumbnails"), { maxAge: "1d", immutable: true }));
 app.get("/media/:videoId", streamMedia);
