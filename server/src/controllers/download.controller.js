@@ -111,7 +111,6 @@ export async function authorizeDownload(req, res) {
     try {
         const video = await videoModel.findOne({ _id: videoId, status: "active" }).lean();
         if (!video || (video.visibility === "private" && String(video.uploader) !== String(req.account._id))) return res.status(404).json({ message: "Video is not available for download." });
-        if (video.isDemo) return res.status(403).json({ message: "Open media samples cannot be downloaded from this demo library." });
         const membership = await activeMembership(req.account._id);
         const plan = membership?.plan || "Free";
         const minimumPlan = video.minimumPlan || (video.isPremium ? "Bronze" : "Free");

@@ -12,7 +12,6 @@ const channelSchema = new mongoose.Schema({
     description: { type: String, trim: true, maxlength: 1000, default: "" },
     image: { type: String, default: "" },
     banner: { type: String, default: "" },
-    isDemo: { type: Boolean, default: false, index: true },
     subscribers: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
 

@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
-  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#fb7185"/><stop offset=".52" stop-color="#f97316"/><stop offset="1" stop-color="#7c2d12"/></linearGradient><radialGradient id="sun"><stop stop-color="#fff7ad"/><stop offset="1" stop-color="#fb923c"/></radialGradient></defs>
-  <path fill="url(#bg)" d="M0 0h1280v720H0z"/><circle cx="1030" cy="180" r="145" fill="url(#sun)"/>
-  <path fill="#7c2d12" opacity=".42" d="M0 540 210 420l170 110 210-200 250 220 230-165 210 150v185H0z"/>
-  <ellipse cx="790" cy="540" rx="90" ry="50" fill="#fff7ed"/><circle cx="840" cy="480" r="52" fill="#fff7ed"/><ellipse cx="818" cy="404" rx="17" ry="75" transform="rotate(-12 818 404)" fill="#fff7ed"/><ellipse cx="857" cy="405" rx="17" ry="76" transform="rotate(12 857 405)" fill="#fff7ed"/>
-  <text x="72" y="105" fill="#fff" font-family="Arial,sans-serif" font-size="23" font-weight="700" letter-spacing="7">OPEN MOVIE · COMEDY</text><text x="72" y="620" fill="#fff" font-family="Arial,sans-serif" font-size="65" font-weight="800">A sunny little adventure</text><text x="74" y="667" fill="#fff" opacity=".82" font-family="Arial,sans-serif" font-size="24">A licensed sample from Blender Foundation</text>
-</svg>

@@ -19,7 +19,6 @@ interface Video {
     filePath: string;
     fileType: string;
     videoTitle?: string;
-    isDemo?: boolean;
     captions?: CaptionTrack[];
     renditions?: VideoRendition[];
 }

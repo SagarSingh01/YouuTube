@@ -7,7 +7,7 @@ import channelModel from "../models/channel.model.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
 
 async function storedVideoExists(video) {
-    const source = video.isDemo && video.demoSourceUrl ? video.demoSourceUrl : video.filePath;
+    const source = video.filePath;
     if (typeof source !== "string" || !source.startsWith("/uploads/videos/")) return true;
 
     const storedPath = path.resolve(uploadDirectory, source.slice("/uploads/".length));
@@ -23,7 +23,7 @@ export async function presentVideosForViewer(videos, userId) {
     const availability = await Promise.all(candidates.map(storedVideoExists));
     const plainVideos = candidates.filter((_video, index) => availability[index]);
     const uploaderIds = [...new Set(plainVideos.map((video) => String(video.uploader || "")).filter(Boolean))];
-    const channels = await channelModel.find({ owner: { $in: uploaderIds } }).select("owner name image subscribers isDemo").lean();
+    const channels = await channelModel.find({ owner: { $in: uploaderIds } }).select("owner name image subscribers").lean();
     const channelByOwner = new Map(channels.map((channel) => [String(channel.owner), channel]));
     return plainVideos.map((plain) => {
         const owner = userId && String(plain.uploader) === String(userId);
@@ -36,8 +36,8 @@ export async function presentVideosForViewer(videos, userId) {
         return {
             ...publicVideo,
             isOwner: Boolean(userId && String(plain.uploader) === String(userId)),
-            filePath: plain.isDemo ? plain.demoSourceUrl : signedMediaPath(String(plain._id), userId ? String(userId) : ""),
-            channel: channel ? { _id: String(channel._id), name: channel.name, image: channel.image, subscribers: channel.subscribers, isDemo: Boolean(channel.isDemo) } : undefined,
+            filePath: signedMediaPath(String(plain._id), userId ? String(userId) : ""),
+            channel: channel ? { _id: String(channel._id), name: channel.name, image: channel.image, subscribers: channel.subscribers } : undefined,
         };
     }).filter(Boolean);
 }

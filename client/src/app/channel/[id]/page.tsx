@@ -17,7 +17,6 @@ interface Channel {
   description?: string;
   subscribers?: number;
   isOwner?: boolean;
-  isDemo?: boolean;
 }
 
 function ChannelPageContent({ params }: { params: Promise<{ id: string }> }) {

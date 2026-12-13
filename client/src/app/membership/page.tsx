@@ -5,6 +5,7 @@ import { BadgeCheck, Check, Crown, Loader2, ShieldCheck, Sparkles } from "lucide
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { API, useAuth } from "@/lib/AuthContext";
+import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 
 type Period = "monthly" | "quarterly" | "yearly";
 type Plan = { name: string; monthly: number; dailyDownloads: number; ads: boolean; features: string[]; prices: Record<Period, number> };
@@ -26,6 +27,7 @@ export default function MembershipPage() {
     const [keyId, setKeyId] = useState("");
     const [busyPlan, setBusyPlan] = useState("");
     const [cancelling, setCancelling] = useState(false);
+    const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
     const [loading, setLoading] = useState(true);
 
     async function finishPayment(reply: RzpReply) {
@@ -121,10 +123,7 @@ export default function MembershipPage() {
 
     function cancelMembership() {
         if (!user) { window.dispatchEvent(new Event("youtube:sign-in")); return; }
-        toast("Cancel your membership?", {
-            description: "Paid video access will stop immediately. Past invoices will remain in your billing history.",
-            action: { label: "Cancel membership", onClick: () => { void confirmCancelMembership(); } },
-        });
+        setCancelDialogOpen(true);
     }
 
     async function confirmCancelMembership() {
@@ -134,9 +133,11 @@ export default function MembershipPage() {
             setCurrentPlan("Free");
             setExpiresAt(null);
             toast.success("Membership cancelled. Your account is on the Free plan.");
+            return true;
         } catch (error) {
             const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
             toast.error(message || "Could not cancel this membership.");
+            return false;
         } finally { setCancelling(false); }
     }
 
@@ -186,6 +187,7 @@ export default function MembershipPage() {
             {user && <section className="mt-10 rounded-3xl border border-border bg-card p-5 sm:p-6"><div className="mb-4"><h2 className="text-xl font-semibold">Billing history</h2><p className="mt-1 text-sm text-muted-foreground">Receipts and past membership payments.</p></div>{loading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : payments.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="py-3 pr-4">Date</th><th className="py-3 pr-4">Plan</th><th className="py-3 pr-4">Invoice</th><th className="py-3 pr-4">Amount</th><th className="py-3">Status</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment._id} className="border-b border-border/70 last:border-0"><td className="py-3 pr-4">{new Date(payment.createdAt).toLocaleDateString("en-IN")}</td><td className="py-3 pr-4">{payment.plan} · {payment.period}</td><td className="py-3 pr-4">{payment.invoiceNumber || "—"}</td><td className="py-3 pr-4">{rupees(payment.amount)}</td><td className="py-3 capitalize">{payment.status}</td></tr>)}</tbody></table></div> : <p className="rounded-xl bg-muted/50 p-5 text-sm text-muted-foreground">{authLoading ? "Loading account…" : "No payments yet."}</p>}</section>}
 
             <p className="mt-7 text-xs leading-5 text-muted-foreground">Membership plans unlock the listed playback and download allowances. Payments are verified on the server before a plan is activated. Cancellation stops future manual renewals; access remains available until the displayed expiry date.</p>
+            <ActionConfirmDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen} title="Cancel your membership?" description="Your account will move to the Free plan. Past invoices remain in your billing history." confirmLabel="Cancel membership" onConfirm={confirmCancelMembership} />
         </div>
     </main>;
 }

@@ -11,7 +11,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { API, useAuth } from "@/lib/AuthContext";
-import { toast } from "sonner";
+import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 
 type Reaction = "like" | "dislike" | null;
 interface CommentHistory { version: number; body: string; action: string; editedAt: string; }
@@ -110,6 +110,8 @@ export default function Comment({ videoId }: CommentProps) {
   const [showTranslation, setShowTranslation] = useState<Record<string, boolean>>({});
   const [historyById, setHistoryById] = useState<Record<string, CommentHistory[]>>({});
   const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CommentType | null>(null);
+  const [expandedComments, setExpandedComments] = useState<string[]>([]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -202,12 +204,9 @@ export default function Comment({ videoId }: CommentProps) {
     } finally { setSubmitting(false); }
   }
 
-  async function deleteComment(comment: CommentType) {
+  function deleteComment(comment: CommentType) {
     if (!requireSignIn()) return;
-    toast("Delete this comment?", {
-      description: "Replies will stay in the thread.",
-      action: { label: "Delete comment", onClick: () => { void removeComment(comment); } },
-    });
+    setPendingDelete(comment);
   }
 
   async function removeComment(comment: CommentType) {
@@ -215,9 +214,11 @@ export default function Comment({ videoId }: CommentProps) {
       await API.delete(`/api/comment/deletecomment/${comment._id}`);
       setComments((previous) => updateInTree(previous, comment._id, (item) => ({ ...item, commentbody: "", isDeleted: true, version: item.version + 1 })));
       setNotice("Comment deleted. Replies are still available.");
+      return true;
     } catch (error) {
       const response = (error as { response?: { data?: { message?: string } } }).response;
       setNotice(response?.data?.message || "We could not delete this comment.");
+      return false;
     }
   }
 
@@ -299,6 +300,8 @@ export default function Comment({ videoId }: CommentProps) {
     const canEdit = isOwner && !comment.isDeleted && !comment.isHidden && currentTime > 0 && currentTime - new Date(comment.createdAt || comment.commentedon).getTime() <= EDIT_WINDOW_MS;
     const displayDate = comment.createdAt || comment.commentedon;
     const displayText = showTranslation[comment._id] && translatedToById[comment._id] === preferredLanguage ? translationById[comment._id] : comment.commentbody;
+    const longComment = displayText.length > 300;
+    const expanded = expandedComments.includes(comment._id);
 
     return <article key={comment._id} className="min-w-0" style={{ marginLeft: `min(${Math.min(depth, 4) * 14}px, 8vw)` }}>
       <div className="flex gap-3 sm:gap-4">
@@ -317,9 +320,12 @@ export default function Comment({ videoId }: CommentProps) {
           {editingId === comment._id ? <div className="mt-2 space-y-2">
             <Textarea value={editDraft} onChange={(event) => setEditDraft(event.target.value)} maxLength={2000} className="min-h-20 resize-y" />
             <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => { setEditingId(null); setEditDraft(""); }}>Cancel</Button><Button size="sm" onClick={() => void saveEdit(comment)} disabled={!editDraft.trim() || submitting}>Save edit</Button></div>
-          </div> : <p className={`mt-1 whitespace-pre-wrap break-words text-sm leading-6 ${comment.isDeleted || comment.isHidden ? "italic text-muted-foreground" : ""}`}>
-            {comment.isDeleted ? "This comment was deleted by its author." : comment.isHidden ? "This comment is hidden while moderators review it." : highlightMentions(displayText || comment.commentbody)}
-          </p>}
+          </div> : <div className="mt-1">
+            <p className={`whitespace-pre-wrap break-words text-sm leading-6 ${longComment && !expanded ? "line-clamp-5" : ""} ${comment.isDeleted || comment.isHidden ? "italic text-muted-foreground" : ""}`}>
+              {comment.isDeleted ? "This comment was deleted by its author." : comment.isHidden ? "This comment is hidden while moderators review it." : highlightMentions(displayText || comment.commentbody)}
+            </p>
+            {longComment && !comment.isDeleted && !comment.isHidden && <button type="button" aria-expanded={expanded} onClick={() => setExpandedComments((current) => expanded ? current.filter((id) => id !== comment._id) : [...current, comment._id])} className="mt-1 cursor-pointer text-xs font-semibold text-foreground/75 hover:text-primary">{expanded ? "Show less" : "Show more"}</button>}
+          </div>}
 
           {!comment.isDeleted && !comment.isHidden && translationById[comment._id] && translatedToById[comment._id] === preferredLanguage && <button type="button" onClick={() => setShowTranslation((previous) => ({ ...previous, [comment._id]: !previous[comment._id] }))} className="mt-1 text-xs font-medium text-primary hover:underline">{showTranslation[comment._id] ? "Show original" : `Show ${LANGUAGES.find(([code]) => code === preferredLanguage)?.[1] || "translation"}`}</button>}
           {!comment.isDeleted && !comment.isHidden && translationErrors[comment._id] && <p role="status" className="mt-1 text-xs text-muted-foreground">{translationErrors[comment._id]}</p>}
@@ -361,7 +367,8 @@ export default function Comment({ videoId }: CommentProps) {
     void submitComment(newComment);
   }
 
-  return <section className="space-y-5" aria-label="Comments">
+  return <>
+  <section className="space-y-5" aria-label="Comments">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2"><MessageCircle className="size-5 text-muted-foreground" /><h2 className="text-xl font-bold">{totalComments.toLocaleString()} comments</h2></div>
       <div className="flex flex-wrap items-center gap-2">
@@ -399,5 +406,7 @@ export default function Comment({ videoId }: CommentProps) {
     {loading ? <div className="space-y-5" aria-label="Loading comments">{[0, 1, 2].map((item) => <div key={item} className="flex animate-pulse gap-3"><div className="size-10 rounded-full bg-muted" /><div className="flex-1 space-y-2 pt-1"><div className="h-3 w-36 rounded bg-muted" /><div className="h-3 w-3/4 rounded bg-muted" /></div></div>)}</div>
       : commentTree.length === 0 && !loadError ? <div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center"><MessageCircle className="mx-auto size-8 text-muted-foreground/50" /><p className="mt-3 font-medium">Start the conversation</p><p className="mt-1 text-sm text-muted-foreground">Be the first to share a thought about this video.</p></div>
         : <div className="space-y-6">{commentTree.map((comment) => renderComment(comment))}</div>}
-  </section>;
+  </section>
+  <ActionConfirmDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }} title="Delete this comment?" description="The comment will be removed. Replies will stay in the conversation." confirmLabel="Delete comment" onConfirm={async () => pendingDelete ? await removeComment(pendingDelete) : false} />
+  </>;
 }

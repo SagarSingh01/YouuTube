@@ -16,6 +16,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { channelAvatarColor } from "@/lib/channelStyle";
+import ExpandableText from "@/components/ExpandableText";
 
 interface Channel {
     id?: string;
@@ -202,9 +203,7 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                         </div>
 
                         {channel?.description && (
-                            <p className="mt-3 line-clamp-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                                {channel.description}
-                            </p>
+                            <ExpandableText text={channel.description} className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground" collapsedClassName="line-clamp-2" threshold={130} />
                         )}
                     </div>
                 </div>

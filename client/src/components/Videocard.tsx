@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { API } from "@/lib/AuthContext";
 import { channelAvatarColor } from "@/lib/channelStyle";
+import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
+import ExpandableText from "@/components/ExpandableText";
 
 interface Video {
     _id: string;
@@ -23,7 +25,6 @@ interface Video {
     fileSize?: number | string;
     videoChannel: string;
     isOwner?: boolean;
-    isDemo?: boolean;
     isPremium?: boolean;
     views: number;
     like: number;
@@ -31,10 +32,6 @@ interface Video {
     category?: string;
     minimumPlan?: string;
     thumbnailPath?: string;
-    sourceUrl?: string;
-    licenseLabel?: string;
-    licenseUrl?: string;
-    attribution?: string;
     duration?: number;
     createdAt: string;
     channel?: { _id?: string; image?: string; name?: string };
@@ -48,6 +45,7 @@ interface VideocardProps {
 function Videocard({ video, onDeleted }: VideocardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [previewing, setPreviewing] = useState(false);
     const [duration, setDuration] = useState(Number(video.duration) || 0);
     const uploadedDate = video.createdAt && Number.isFinite(new Date(video.createdAt).getTime())
@@ -58,9 +56,7 @@ function Videocard({ video, onDeleted }: VideocardProps) {
     const videoUrl = sourcePath.startsWith("http") ? sourcePath : `${backendUrl}${sourcePath}`;
     const thumbnailUrl = video.thumbnailPath?.startsWith("http")
         ? video.thumbnailPath
-        : video.isDemo
-            ? video.thumbnailPath || ""
-            : video.thumbnailPath ? `${backendUrl}${video.thumbnailPath}` : "";
+        : video.thumbnailPath ? `${backendUrl}${video.thumbnailPath}` : "";
     const channelHref = video.channel?._id ? `/channel/${video.channel._id}` : undefined;
 
     function formatDuration(seconds: number) {
@@ -82,27 +78,26 @@ function Videocard({ video, onDeleted }: VideocardProps) {
     }
 
     async function removeVideo() {
-        if (!video.isOwner || video.isDemo || deleting) return;
+        if (!video.isOwner || deleting) return false;
         setDeleting(true);
         try {
             await API.delete(`/api/video/${video._id}`);
             onDeleted?.(video._id);
             window.dispatchEvent(new CustomEvent("youutube:video-deleted", { detail: { videoId: video._id } }));
             toast.success("Video removed from your channel.");
+            return true;
         } catch (error) {
             const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
             toast.error(message || "Could not delete this video.");
+            return false;
         } finally {
             setDeleting(false);
         }
     }
 
     function confirmRemoveVideo() {
-        if (!video.isOwner || video.isDemo || deleting) return;
-        toast(`Delete “${video.videoTitle}” from your channel?`, {
-            description: "This action cannot be undone.",
-            action: { label: "Delete video", onClick: () => { void removeVideo(); } },
-        });
+        if (!video.isOwner || deleting) return;
+        setDeleteDialogOpen(true);
     }
 
     return (
@@ -123,7 +118,6 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         <span className={`flex size-12 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-lg transition-all ${previewing ? "scale-90 opacity-0" : "scale-95 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}><Play className="ml-0.5 size-5 fill-current" /></span>
                     </div>
                     {duration > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/85 px-1.5 py-0.5 text-xs font-semibold tabular-nums tracking-wide text-white">{formatDuration(duration)}</span>}
-                    {video.isDemo && <span className="absolute left-2 top-2 rounded-md bg-black/65 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur">Sample</span>}
                     {video.minimumPlan && video.minimumPlan !== "Free" && <span className="absolute right-2 top-2 rounded-md bg-primary px-2 py-1 text-[10px] font-bold text-primary-foreground">{video.minimumPlan}</span>}
                 </div>
             </Link>
@@ -154,7 +148,7 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         <DropdownMenuItem onClick={() => setDetailsOpen(true)}>Video details</DropdownMenuItem>
                         {channelHref && <DropdownMenuItem render={<Link href={channelHref} />}>Open channel</DropdownMenuItem>}
                         <DropdownMenuItem onClick={() => void copyVideoLink()}>Copy video link</DropdownMenuItem>
-                        {video.isOwner && !video.isDemo && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={confirmRemoveVideo} disabled={deleting}>{deleting ? "Deleting..." : "Delete video"}</DropdownMenuItem></>}
+                        {video.isOwner && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={confirmRemoveVideo} disabled={deleting}>{deleting ? "Deleting..." : "Delete video"}</DropdownMenuItem></>}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -165,15 +159,11 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         <DialogTitle className="pr-7 text-lg leading-snug">{video.videoTitle}</DialogTitle>
                         <DialogDescription>{video.videoChannel} · {video.category || "Video"} · {uploadedDate}</DialogDescription>
                     </DialogHeader>
-                    <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">{video.description?.trim() || "No description added."}</p>
-                    {video.isDemo && <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3 text-xs leading-5">
-                        <p className="font-semibold text-foreground">Open media sample</p>
-                        {video.attribution && <p className="break-words text-muted-foreground">{video.attribution}</p>}
-                        <div className="flex flex-wrap gap-x-4 gap-y-1">{video.sourceUrl && <a href={video.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">Original source</a>}{video.licenseUrl && <a href={video.licenseUrl} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{video.licenseLabel || "License"}</a>}</div>
-                    </div>}
+                    <ExpandableText text={video.description?.trim() || "No description added."} className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85" collapsedClassName="line-clamp-5" />
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{Number(video.views || 0).toLocaleString()} views</span>{video.minimumPlan && <span>· {video.minimumPlan} access</span>}{video.isOwner && <span>· Your channel</span>}</div>
                 </DialogContent>
             </Dialog>
+            <ActionConfirmDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen} title={`Delete “${video.videoTitle}”?`} description="This permanently removes the video from your channel and cannot be undone." confirmLabel="Delete video" onConfirm={removeVideo} />
         </article>
     );
 }

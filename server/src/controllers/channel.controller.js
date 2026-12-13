@@ -71,7 +71,7 @@ export async function getChannel(req, res) {
             }
         }
 
-        if (!channel || (channel.isDemo && process.env.DEMO_VIDEO_FEED === "false")) return res.status(404).json({ message: "Channel not found." });
+        if (!channel) return res.status(404).json({ message: "Channel not found." });
         return res.status(200).json({ channel: {
             _id: String(channel._id),
             name: channel.name,
@@ -80,7 +80,6 @@ export async function getChannel(req, res) {
             image: channel.image,
             banner: channel.banner,
             subscribers: channel.subscribers,
-            isDemo: Boolean(channel.isDemo),
             isOwner: Boolean(req.account?._id && String(channel.owner) === String(req.account._id)),
             createdAt: channel.createdAt,
         } });
@@ -102,7 +101,6 @@ export async function toggleSubscription(req, res) {
             userModel.findById(req.account._id),
         ]);
         if (!channel || !subscriber) return res.status(404).json({ message: "Channel or account not found." });
-        if (channel.isDemo && process.env.DEMO_VIDEO_FEED === "false") return res.status(404).json({ message: "This sample channel is not available." });
         if (String(channel.owner) === String(subscriber._id)) {
             return res.status(400).json({ message: "You cannot subscribe to your own channel." });
         }
@@ -139,7 +137,7 @@ export async function toggleSubscription(req, res) {
 export async function getSubscriptions(req, res) {
     try {
         const subscriptions = await subscriptionModel.find({ subscriber: req.account._id }).select("channel").lean();
-        const channels = await channelModel.find({ _id: { $in: subscriptions.map((item) => item.channel) } }).select("name handle description image banner subscribers isDemo createdAt").lean();
+        const channels = await channelModel.find({ _id: { $in: subscriptions.map((item) => item.channel) } }).select("name handle description image banner subscribers createdAt").lean();
         return res.status(200).json({ channels: channels.map((channel) => ({
             _id: String(channel._id),
             name: channel.name,
@@ -148,7 +146,6 @@ export async function getSubscriptions(req, res) {
             image: channel.image,
             banner: channel.banner,
             subscribers: channel.subscribers,
-            isDemo: Boolean(channel.isDemo),
             createdAt: channel.createdAt,
         })) });
     } catch (error) {

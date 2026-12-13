@@ -8,7 +8,7 @@ const [{ default: app }, { default: ConnectDB }] = await Promise.all([
     import("./src/db/db.js"),
 ])
 const { attachCallSignaling } = await import("./src/services/callSignaling.js")
-const { ensureDemoCatalog } = await import("./src/services/demoCatalog.js")
+const { removeLegacyDemoContent } = await import("./src/services/removeLegacyDemoContent.js")
 
 if (process.env.NODE_ENV === "production") {
     if (!process.env.MEDIA_SIGNING_SECRET || process.env.MEDIA_SIGNING_SECRET.length < 32) {
@@ -27,13 +27,7 @@ try {
     console.error(details)
     process.exit(1)
 }
-if (process.env.DEMO_VIDEO_FEED !== "false") {
-    try {
-        await ensureDemoCatalog()
-    } catch (error) {
-        console.error("Demo samples could not be seeded; continuing API startup:", error.message)
-    }
-}
+await removeLegacyDemoContent()
 
 const PORT = process.env.PORT || 1000
 

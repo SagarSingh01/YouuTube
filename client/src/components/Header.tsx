@@ -25,7 +25,6 @@ interface SearchSuggestion {
     videoTitle: string;
     videoChannel: string;
     thumbnailPath?: string;
-    isDemo?: boolean;
 }
 
 function SuggestionList({ suggestions, onChoose, id }: { suggestions: SearchSuggestion[]; onChoose: () => void; id: string }) {
@@ -46,7 +45,7 @@ function SuggestionList({ suggestions, onChoose, id }: { suggestions: SearchSugg
                             : <span className="flex aspect-video w-20 shrink-0 items-center justify-center rounded-lg bg-muted"><Video className="size-4 text-muted-foreground" /></span>}
                         <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{suggestion.videoTitle}</span>
-                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">{suggestion.videoChannel}{suggestion.isDemo ? " · Sample" : ""}</span>
+                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">{suggestion.videoChannel}</span>
                         </span>
                     </Link>
                 );

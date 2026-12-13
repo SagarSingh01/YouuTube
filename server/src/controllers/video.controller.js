@@ -12,9 +12,6 @@ import { hasPlanAccess, PLAN_RANK } from "../services/membershipPlans.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
 
 const uploadRoot = uploadDirectory;
-const demoVideosEnabled = process.env.DEMO_VIDEO_FEED !== "false";
-const demoVisibilityFilter = demoVideosEnabled ? {} : { isDemo: { $ne: true } };
-const unavailableReports = new Map();
 
 async function moveUpload(file, folder) {
     if (!file) return "";
@@ -152,7 +149,7 @@ export async function uploadVideo(req, res) {
 async function attachChannelInfo(videos, account) {
     const uploaderIds = [...new Set(videos.map((video) => String(video.uploader)).filter(Boolean))];
     const [channels, users] = await Promise.all([
-        channelModel.find({ owner: { $in: uploaderIds } }).select("owner name image subscribers isDemo").lean(),
+        channelModel.find({ owner: { $in: uploaderIds } }).select("owner name image subscribers").lean(),
         userModel.find({ _id: { $in: uploaderIds } }).select("name channelName image").lean(),
     ]);
     const channelByOwner = new Map(channels.map((channel) => [String(channel.owner), channel]));
@@ -168,13 +165,12 @@ async function attachChannelInfo(videos, account) {
         return {
             ...publicVideo,
             isOwner: Boolean(account?._id && String(video.uploader) === String(account._id)),
-            filePath: video.isDemo ? video.demoSourceUrl : signedMediaPath(String(video._id), account?._id ? String(account._id) : ""),
+            filePath: signedMediaPath(String(video._id), account?._id ? String(account._id) : ""),
             channel: {
                 _id: channel?._id ? String(channel._id) : "",
                 name: channel?.name || user?.channelName || video.videoChannel,
                 image: channel?.image || user?.image || "",
                 subscribers: Number(channel?.subscribers) || 0,
-                isDemo: Boolean(channel?.isDemo),
             },
         };
     });
@@ -185,7 +181,7 @@ export async function getAllVideo(req, res) {
         const visibility = req.account
             ? { $or: [{ visibility: "public" }, { uploader: req.account._id, visibility: { $in: ["private", "unlisted"] } }] }
             : { visibility: "public" };
-        const videos = await videoModel.find({ status: "active", ...visibility, ...demoVisibilityFilter }).sort({ isDemo: 1, createdAt: -1 }).lean();
+        const videos = await videoModel.find({ status: "active", ...visibility }).sort({ createdAt: -1 }).lean();
         return res.status(200).json({ message: "Videos fetched successfully.", videos: await attachChannelInfo(videos, req.account) });
     } catch (error) {
         console.error("Video list failed:", error.message);
@@ -204,16 +200,14 @@ export async function getVideoSuggestions(req, res) {
         const matches = await videoModel.find({
             status: "active",
             ...visibility,
-            ...demoVisibilityFilter,
             $or: [{ videoTitle: { $regex: safeQuery, $options: "i" } }, { videoChannel: { $regex: safeQuery, $options: "i" } }],
-        }).sort({ isDemo: 1, views: -1, createdAt: -1 }).limit(12).lean();
+        }).sort({ views: -1, createdAt: -1 }).limit(12).lean();
         const videos = await attachChannelInfo(matches, req.account);
         return res.status(200).json({ suggestions: videos.map((video) => ({
             _id: video._id,
             videoTitle: video.videoTitle,
             videoChannel: video.videoChannel,
             thumbnailPath: video.thumbnailPath,
-            isDemo: video.isDemo,
         })) });
     } catch (error) {
         console.error("Video suggestions failed:", error.message);
@@ -221,28 +215,11 @@ export async function getVideoSuggestions(req, res) {
     }
 }
 
-export async function reportUnavailableDemoVideo(req, res) {
-    const { videoId } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(videoId)) return res.status(400).json({ message: "Invalid video." });
-    const viewerKey = `${req.ip || req.socket.remoteAddress || "unknown"}:${videoId}`;
-    const lastReport = unavailableReports.get(viewerKey) || 0;
-    if (Date.now() - lastReport < 60_000) return res.status(202).json({ message: "This sample is already marked for removal." });
-    try {
-        const result = await videoModel.updateOne({ _id: videoId, isDemo: true, status: "active" }, { $set: { status: "deleted" } });
-        if (!result.modifiedCount) return res.status(404).json({ message: "Video not found." });
-        unavailableReports.set(viewerKey, Date.now());
-        return res.status(200).json({ message: "This unavailable sample has been removed from the video library." });
-    } catch (error) {
-        console.error("Unavailable sample report failed:", error.message);
-        return res.status(500).json({ message: "Unable to remove this unavailable sample." });
-    }
-}
-
 export async function getVideo(req, res) {
     const { videoId } = req.params;
     if (!mongoose.Types.ObjectId.isValid(videoId)) return res.status(404).json({ message: "Video not found." });
     try {
-        const video = await videoModel.findOne({ _id: videoId, status: "active", ...demoVisibilityFilter }).lean();
+        const video = await videoModel.findOne({ _id: videoId, status: "active" }).lean();
         if (!video || (video.visibility === "private" && String(video.uploader) !== String(req.account?._id))) {
             return res.status(404).json({ message: "Video not found." });
         }
@@ -265,7 +242,7 @@ export async function getChannelVideos(req, res) {
         const channel = await channelModel.findOne({ $or: [{ _id: channelOrOwnerId }, { owner: channelOrOwnerId }] }).select("owner").lean();
         const channelOwnerId = channel ? String(channel.owner) : channelOrOwnerId;
         const isOwner = String(req.account?._id || "") === channelOwnerId;
-        const filter = { uploader: channelOwnerId, status: "active", ...demoVisibilityFilter, ...(isOwner ? {} : { visibility: "public" }) };
+        const filter = { uploader: channelOwnerId, status: "active", ...(isOwner ? {} : { visibility: "public" }) };
         const videos = await videoModel.find(filter).sort({ createdAt: -1 }).lean();
         return res.status(200).json({ videos: await attachChannelInfo(videos, req.account) });
     } catch (error) {

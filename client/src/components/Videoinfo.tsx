@@ -19,6 +19,7 @@ import { API, useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { channelAvatarColor } from "@/lib/channelStyle";
+import ExpandableText from "@/components/ExpandableText";
 
 interface VideoInfoProps {
     video: {
@@ -31,11 +32,6 @@ interface VideoInfoProps {
         description?: string;
         category?: string;
         minimumPlan?: string;
-        isDemo?: boolean;
-        sourceUrl?: string;
-        licenseLabel?: string;
-        licenseUrl?: string;
-        attribution?: string;
         createdAt: string;
         channel?: { _id?: string; image?: string; subscribers?: number };
     };
@@ -329,7 +325,7 @@ function Videoinfo({ video }: VideoInfoProps) {
                         Share
                     </Button>
 
-                    {!video.isDemo && <Button type="button" variant="secondary" disabled={isDownloading || showingDownloaded} className="h-10 cursor-pointer rounded-full bg-muted px-4 text-foreground hover:bg-muted/80" onClick={async () => {
+                    <Button type="button" variant="secondary" disabled={isDownloading || showingDownloaded} className="h-10 cursor-pointer rounded-full bg-muted px-4 text-foreground hover:bg-muted/80" onClick={async () => {
                         if (!user?._id) { window.dispatchEvent(new Event("youtube:sign-in")); return; }
                         try {
                             setIsDownloading(true);
@@ -345,15 +341,13 @@ function Videoinfo({ video }: VideoInfoProps) {
                             toast.error(message || "Unable to prepare this download.");
                             void API.get("/api/downloads/quota").then((response) => setDownloadRemaining(response.data.remaining)).catch(() => {});
                         } finally { setIsDownloading(false); }
-                    }}><>{isDownloading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}{showingDownloaded ? "Downloaded" : isDownloading ? "Preparing…" : downloadRemaining === null ? "Download" : `Download · ${downloadRemaining} left`}</></Button>}
+                    }}><>{isDownloading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}{showingDownloaded ? "Downloaded" : isDownloading ? "Preparing…" : downloadRemaining === null ? "Download" : `Download · ${downloadRemaining} left`}</></Button>
 
                     <DropdownMenu>
                         <DropdownMenuTrigger render={<Button type="button" variant="secondary" size="icon" aria-label="More video options" className="h-10 w-10 cursor-pointer rounded-full bg-muted text-foreground hover:bg-muted/80" />}><MoreHorizontal className="h-5 w-5" /></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-52 rounded-xl">
                             <DropdownMenuItem onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}${watchUrl(video._id)}`); toast.success("Video link copied."); } catch { toast.error("Could not copy the link on this device."); } }}>Copy video link</DropdownMenuItem>
                             {video.channel?._id && <DropdownMenuItem render={<Link href={`/channel/${video.channel._id}`} />}>Open channel</DropdownMenuItem>}
-                            {video.isDemo && video.sourceUrl && <DropdownMenuItem render={<a href={video.sourceUrl} target="_blank" rel="noreferrer" />}>Open original source</DropdownMenuItem>}
-                            {video.isDemo && video.licenseUrl && <DropdownMenuItem render={<a href={video.licenseUrl} target="_blank" rel="noreferrer" />}>View {video.licenseLabel || "license"}</DropdownMenuItem>}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -368,9 +362,8 @@ function Videoinfo({ video }: VideoInfoProps) {
                     <span>{uploadedDate}</span>
                 </div>
 
-                    <p className="text-sm leading-6 text-foreground/80 whitespace-pre-wrap">{video.description?.trim() || "No description added."}</p>
+                    <ExpandableText text={video.description?.trim() || "No description added."} className="whitespace-pre-wrap text-sm leading-6 text-foreground/80" collapsedClassName="line-clamp-5" />
                 <div className="mt-3 flex flex-wrap gap-2">{video.category && <span className="inline-flex rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground">{video.category}</span>}{video.minimumPlan && video.minimumPlan !== "Free" && <span className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{video.minimumPlan} membership required</span>}</div>
-                {video.isDemo && <div className="mt-4 rounded-xl border border-border bg-background/70 p-3 text-xs leading-5"><p className="font-semibold">Open media sample</p>{video.attribution && <p className="mt-1 break-words text-muted-foreground">{video.attribution}</p>}<div className="mt-1 flex flex-wrap gap-x-4">{video.sourceUrl && <a className="font-medium text-primary hover:underline" href={video.sourceUrl} target="_blank" rel="noreferrer">Original source</a>}{video.licenseUrl && <a className="font-medium text-primary hover:underline" href={video.licenseUrl} target="_blank" rel="noreferrer">{video.licenseLabel || "License"}</a>}</div></div>}
             </div>
         </section>
     );

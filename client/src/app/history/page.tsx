@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { API, useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
 import { CenteredLoading } from "@/components/CenteredStatus";
+import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 
 interface Video {
     _id: string;
@@ -45,6 +46,8 @@ function Page() {
     const [error, setError] = useState("");
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [clearing, setClearing] = useState(false);
+    const [pendingHistoryItem, setPendingHistoryItem] = useState<HistoryVideo | null>(null);
+    const [clearDialogOpen, setClearDialogOpen] = useState(false);
 
     // Fetch watch history
     useEffect(() => {
@@ -170,30 +173,34 @@ function Page() {
 
     // Remove video from displayed history
     const removeVideo = async (item: HistoryVideo) => {
-        if (removingId) return;
+        if (removingId) return false;
         setRemovingId(item._id);
         try {
             await API.delete(`/api/history/${item._id}`);
             setHistory((prev) => prev.filter((entry) => entry.videoid?._id !== item.videoid?._id));
             toast.success("Video removed from your watch history.");
+            return true;
         } catch (removeError) {
             const message = (removeError as { response?: { data?: { message?: string } } }).response?.data?.message;
             toast.error(message || "Could not remove this video from history.");
+            return false;
         } finally {
             setRemovingId(null);
         }
     };
 
     const performClearHistory = async () => {
-        if (!history.length || clearing) return;
+        if (!history.length || clearing) return false;
         setClearing(true);
         try {
             await API.delete("/api/history/me");
             setHistory([]);
             toast.success("Watch history cleared.");
+            return true;
         } catch (clearError) {
             const message = (clearError as { response?: { data?: { message?: string } } }).response?.data?.message;
             toast.error(message || "Could not clear your watch history.");
+            return false;
         } finally {
             setClearing(false);
         }
@@ -201,10 +208,7 @@ function Page() {
 
     const clearHistory = () => {
         if (!history.length || clearing) return;
-        toast("Clear all videos from your watch history?", {
-            description: "This removes the history from your account on all devices.",
-            action: { label: "Clear history", onClick: () => { void performClearHistory(); } },
-        });
+        setClearDialogOpen(true);
     };
 
     // Build video URL
@@ -361,7 +365,7 @@ function Page() {
                                                                             variant="ghost"
                                                                             size="icon"
                                                                             aria-label="Remove from history"
-                                                                            onClick={() => void removeVideo(item)}
+                                                                            onClick={() => setPendingHistoryItem(item)}
                                                                             disabled={removingId === item._id}
                                                                             className="size-9 shrink-0 cursor-pointer rounded-full text-muted-foreground hover:text-destructive"
                                                                         >
@@ -459,6 +463,8 @@ function Page() {
                     </aside>
                 </div>
             </div>
+            <ActionConfirmDialog open={Boolean(pendingHistoryItem)} onOpenChange={(open) => { if (!open) setPendingHistoryItem(null); }} title="Remove this video from your watch history?" description={pendingHistoryItem?.videoid ? `“${pendingHistoryItem.videoid.videoTitle}” will be removed from your watch history on all your devices.` : "This removes the selected video from your saved watch history."} confirmLabel="Remove video" onConfirm={async () => pendingHistoryItem ? await removeVideo(pendingHistoryItem) : false} />
+            <ActionConfirmDialog open={clearDialogOpen} onOpenChange={setClearDialogOpen} title="Clear your watch history?" description="This removes your watch history from your account on all devices." confirmLabel="Clear history" onConfirm={performClearHistory} />
         </main>
     );
 }

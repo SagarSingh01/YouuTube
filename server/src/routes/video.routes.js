@@ -3,7 +3,7 @@ import multer from "multer";
 import fs from "fs";
 import path from "path";
 import verifyFirebase, { optionalFirebase } from "../middleware/verifyFirebase.js";
-import { deleteVideo, getAllVideo, getChannelVideos, getVideo, getVideoSuggestions, reportUnavailableDemoVideo, uploadVideo } from "../controllers/video.controller.js";
+import { deleteVideo, getAllVideo, getChannelVideos, getVideo, getVideoSuggestions, uploadVideo } from "../controllers/video.controller.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
 
 const router = express.Router();
@@ -46,7 +46,6 @@ router.post("/upload", verifyFirebase, parseUpload, uploadVideo);
 router.get("/suggest", optionalFirebase, getVideoSuggestions);
 router.get("/get", optionalFirebase, getAllVideo);
 router.get("/channel/:ownerId", optionalFirebase, getChannelVideos);
-router.post("/:videoId/unavailable", optionalFirebase, reportUnavailableDemoVideo);
 router.get("/:videoId", optionalFirebase, getVideo);
 router.delete("/:videoId", verifyFirebase, deleteVideo);
 

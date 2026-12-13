@@ -17,15 +17,10 @@ interface Video {
     createdAt: string;
     isOwner?: boolean;
     visibility?: string;
-    isDemo?: boolean;
     description?: string;
     category?: string;
     minimumPlan?: string;
     thumbnailPath?: string;
-    sourceUrl?: string;
-    licenseLabel?: string;
-    licenseUrl?: string;
-    attribution?: string;
     channel?: { _id?: string; name?: string; image?: string; subscribers?: number };
 }
 
