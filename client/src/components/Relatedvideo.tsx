@@ -1,5 +1,6 @@
 import { watchUrl } from "@/lib/urls";
 import Link from "next/link";
+import { channelAvatarColor } from "@/lib/channelStyle";
 
 interface RelatedVideoType {
     _id: string;
@@ -78,8 +79,9 @@ function Relatedvideo({ videos }: RelatedVideoProps) {
                                     {video.videoTitle}
                                 </h3>
 
-                                <p className="mt-2 truncate text-xs text-muted-foreground">
-                                    {video.videoChannel}
+                                <p className="mt-2 flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
+                                    <span aria-hidden="true" className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${channelAvatarColor(video.videoChannel)}`}>{video.videoChannel?.charAt(0).toUpperCase() || "Y"}</span>
+                                    <span className="truncate">{video.videoChannel}</span>
                                 </p>
 
                                 <p className="mt-1 text-xs text-muted-foreground">

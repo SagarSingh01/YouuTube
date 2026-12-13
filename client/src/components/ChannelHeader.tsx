@@ -15,6 +15,7 @@ import { API, useAuth } from "@/lib/AuthContext";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { channelAvatarColor } from "@/lib/channelStyle";
 
 interface Channel {
     id?: string;
@@ -159,7 +160,7 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                                     className="object-cover"
                                 />
                             ) : (
-                                <div className="flex size-full items-center justify-center text-3xl font-bold text-muted-foreground">
+                                <div className={`flex size-full items-center justify-center text-3xl font-bold ${channelAvatarColor(channelName)}`}>
                                     {channelName.charAt(0).toUpperCase()}
                                 </div>
                             )}

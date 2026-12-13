@@ -18,6 +18,7 @@ import {
 import { API, useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { channelAvatarColor } from "@/lib/channelStyle";
 
 interface VideoInfoProps {
     video: {
@@ -218,7 +219,7 @@ function Videoinfo({ video }: VideoInfoProps) {
                     <div className="flex min-w-0 items-center gap-3">
                         <Avatar className="h-11 w-11 shrink-0">
                             <AvatarImage src={video.channel?.image || ""} alt="" />
-                            <AvatarFallback className="bg-muted font-semibold text-foreground">
+                            <AvatarFallback className={`${channelAvatarColor(video.videoChannel)} font-semibold`}>
                                 {video.videoChannel?.charAt(0).toUpperCase() || "C"}
                             </AvatarFallback>
                         </Avatar>

@@ -12,6 +12,7 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { API } from "@/lib/AuthContext";
+import { channelAvatarColor } from "@/lib/channelStyle";
 
 interface Video {
     _id: string;
@@ -47,6 +48,7 @@ interface VideocardProps {
 function Videocard({ video, onDeleted }: VideocardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [previewing, setPreviewing] = useState(false);
     const [duration, setDuration] = useState(Number(video.duration) || 0);
     const uploadedDate = video.createdAt && Number.isFinite(new Date(video.createdAt).getTime())
         ? formatDistanceToNow(new Date(video.createdAt), { addSuffix: true })
@@ -111,9 +113,9 @@ function Videocard({ video, onDeleted }: VideocardProps) {
     }
 
     return (
-        <article className="group min-w-0">
+        <article className="group min-w-0 rounded-2xl transition-colors duration-200" onMouseEnter={() => setPreviewing(true)} onMouseLeave={() => setPreviewing(false)}>
             <Link href={watchUrl(video._id)} className="block" aria-label={`Watch ${video.videoTitle}`}>
-                <div className="relative aspect-video overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-black/5 dark:ring-white/10 sm:rounded-2xl">
+                <div className="relative aspect-video overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-black/5 transition-[box-shadow,transform] duration-300 group-hover:shadow-lg group-hover:ring-black/10 dark:ring-white/10 dark:group-hover:ring-white/20 sm:rounded-2xl">
                     {thumbnailUrl ? <Image src={thumbnailUrl} alt={`Thumbnail for ${video.videoTitle}`} fill unoptimized sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1536px) 33vw, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.035]" /> : videoUrl ? <video
                         src={videoUrl}
                         preload="metadata"
@@ -122,9 +124,10 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.035]"
                         muted
                     /> : <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/20 via-muted to-primary/5"><Play className="size-10 text-primary/70" /></div>}
+                    {thumbnailUrl && videoUrl && previewing && <video key={video._id} src={videoUrl} autoPlay loop muted playsInline preload="none" aria-hidden="true" tabIndex={-1} onError={(event) => { event.currentTarget.style.display = "none"; }} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
                     {!duration && thumbnailUrl && videoUrl && <video src={videoUrl} preload="metadata" muted playsInline aria-hidden="true" tabIndex={-1} onLoadedMetadata={(event) => { const seconds = event.currentTarget.duration; if (seconds > 0) setDuration(seconds); }} onError={removeUnavailableSample} className="pointer-events-none absolute size-px opacity-0" />}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/20">
-                        <span className="flex size-12 items-center justify-center rounded-full bg-white/90 text-zinc-900 opacity-0 shadow-lg transition-all group-hover:scale-100 group-hover:opacity-100"><Play className="ml-0.5 size-5 fill-current" /></span>
+                        <span className={`flex size-12 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-lg transition-all ${previewing ? "scale-90 opacity-0" : "scale-95 opacity-0 group-hover:scale-100 group-hover:opacity-100"}`}><Play className="ml-0.5 size-5 fill-current" /></span>
                     </div>
                     {duration > 0 && <span className="absolute bottom-2 right-2 rounded bg-black/85 px-1.5 py-0.5 text-xs font-semibold tabular-nums tracking-wide text-white">{formatDuration(duration)}</span>}
                     {video.isDemo && <span className="absolute left-2 top-2 rounded-md bg-black/65 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur">Sample</span>}
@@ -136,9 +139,9 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                 {channelHref ? <Link href={channelHref} aria-label={`${video.videoChannel} channel`} className="shrink-0">
                     <Avatar className="size-9">
                         <AvatarImage src={video.channel?.image || ""} alt="" />
-                        <AvatarFallback className="bg-muted text-sm font-semibold">{video.videoChannel?.charAt(0).toUpperCase() || "Y"}</AvatarFallback>
+                    <AvatarFallback className={`${channelAvatarColor(video.videoChannel)} text-sm font-semibold`}>{video.videoChannel?.charAt(0).toUpperCase() || "Y"}</AvatarFallback>
                     </Avatar>
-                </Link> : <Avatar className="size-9 shrink-0 sm:size-10"><AvatarImage src={video.channel?.image || ""} alt="" /><AvatarFallback className="bg-muted text-sm font-semibold">{video.videoChannel?.charAt(0).toUpperCase() || "Y"}</AvatarFallback></Avatar>}
+                </Link> : <Avatar className="size-9 shrink-0 sm:size-10"><AvatarImage src={video.channel?.image || ""} alt="" /><AvatarFallback className={`${channelAvatarColor(video.videoChannel)} text-sm font-semibold`}>{video.videoChannel?.charAt(0).toUpperCase() || "Y"}</AvatarFallback></Avatar>}
 
                 <div className="min-w-0 flex-1">
                     <Link href={watchUrl(video._id)} className="block">

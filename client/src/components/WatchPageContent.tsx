@@ -84,7 +84,7 @@ export default function WatchPageContent({ id }: { id: string }) {
     if (!video) return <div className="p-6 text-sm text-muted-foreground">This video could not be found.</div>;
 
     return (
-        <div className="min-h-screen bg-background p-4 md:ml-56 md:p-6">
+        <div className="min-h-screen bg-background p-3 sm:p-4 md:p-6">
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
                 <div className="min-w-0 space-y-4">
                     <VideoPlayer key={video._id} video={video} nextVideo={relatedVideos[0] || null} onPlaybackError={() => {

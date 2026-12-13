@@ -191,9 +191,10 @@ export default function Header() {
         <header className="sticky top-0 z-50 flex h-16 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 text-foreground backdrop-blur sm:gap-4 sm:px-5">
             <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
                 <Button variant="ghost" size="icon" className="hidden rounded-full md:inline-flex" aria-label="Toggle navigation" onClick={() => window.dispatchEvent(new Event("youtube:toggle-sidebar"))}><Menu className="size-5" /></Button>
-                <Link href="/" aria-label="YouuTube home" className="flex items-center gap-1.5 text-lg font-extrabold tracking-[-0.03em] sm:text-xl">
-                    <span className="flex size-8.5 shrink-0 items-center justify-center rounded-[0.65rem] bg-[#ff0033] text-white"><svg viewBox="0 0 14 14" className="size-4" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5v9l7-4.5z" /></svg></span>
+                <Link href="/" aria-label="YouuTube India home" className="flex items-center gap-1.5 font-sans text-lg font-extrabold tracking-[-0.055em] sm:text-xl">
+                    <span className="flex h-[1.42rem] w-[2rem] shrink-0 items-center justify-center rounded-[0.52rem] bg-[#ff0033] text-white shadow-sm shadow-[#ff0033]/20"><svg viewBox="0 0 14 14" className="size-[0.9rem]" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5v9l7-4.5z" /></svg></span>
                     <span className="hidden min-[380px]:inline">YouuTube</span>
+                    <span className="-ml-1 hidden self-start pt-0.5 text-[9px] font-semibold tracking-normal text-muted-foreground min-[380px]:inline sm:text-[10px]">IN</span>
                 </Link>
             </div>
 
