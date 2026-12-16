@@ -5,6 +5,7 @@ import { hasPlanAccess } from "./membershipPlans.js";
 import { signedMediaPath } from "./mediaAccess.js";
 import channelModel from "../models/channel.model.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
+import { publicImageKitPlaybackUrl } from "./imageKitStorage.js";
 
 export async function storedVideoExists(video) {
     const source = video.filePath;
@@ -35,11 +36,14 @@ export async function presentVideosForViewer(videos, userId, { includeUnavailabl
         const channel = channelByOwner.get(String(plain.uploader));
         delete publicVideo.uploader;
         delete publicVideo.channelId;
+        delete publicVideo.fileStorageId;
+        delete publicVideo.thumbnailStorageId;
         return {
             ...publicVideo,
             isOwner: Boolean(userId && String(plain.uploader) === String(userId)),
             mediaAvailable: availability[sourceIndexes[index]],
-            filePath: signedMediaPath(String(plain._id), userId ? String(userId) : ""),
+            filePath: publicImageKitPlaybackUrl(plain)
+                || signedMediaPath(String(plain._id), userId ? String(userId) : ""),
             channel: channel ? { _id: String(channel._id), name: channel.name, image: channel.image, subscribers: channel.subscribers } : undefined,
         };
     }).filter(Boolean);

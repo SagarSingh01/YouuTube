@@ -122,6 +122,15 @@ export function isImageKitAssetUrl(value) {
     }
 }
 
+// Public Free videos can use their stable CDN URL in the player. Keep private,
+// unlisted, and membership-gated assets behind the signed API media route.
+export function publicImageKitPlaybackUrl(video) {
+    const minimumPlan = video.minimumPlan || (video.isPremium ? "Bronze" : "Free");
+    return video.visibility === "public" && minimumPlan === "Free" && isImageKitAssetUrl(video.filePath)
+        ? video.filePath
+        : "";
+}
+
 export async function fetchImageKitAsset(value, headers = {}) {
     if (!isImageKitAssetUrl(value)) throw new Error("The stored media URL is not an approved ImageKit URL.");
     return fetch(value, { headers, redirect: "error" });

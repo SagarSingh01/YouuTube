@@ -10,7 +10,7 @@ import { activeMembership } from "../services/membershipAccess.js";
 import { isAssetSignatureValid, signedMediaPath } from "../services/mediaAccess.js";
 import { hasPlanAccess, PLAN_RANK } from "../services/membershipPlans.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
-import { deleteImageKitFile, fetchImageKitAsset, imageKitConfigured, isImageKitAssetUrl, pipeRemoteAsset, uploadImageKitFile } from "../services/imageKitStorage.js";
+import { deleteImageKitFile, fetchImageKitAsset, imageKitConfigured, isImageKitAssetUrl, pipeRemoteAsset, publicImageKitPlaybackUrl, uploadImageKitFile } from "../services/imageKitStorage.js";
 import { storedVideoExists } from "../services/videoPresentation.js";
 
 const uploadRoot = uploadDirectory;
@@ -165,7 +165,8 @@ export async function uploadVideo(req, res) {
         delete presentedVideo.channelId;
         delete presentedVideo.fileStorageId;
         delete presentedVideo.thumbnailStorageId;
-        presentedVideo.filePath = signedMediaPath(String(video._id), String(req.account._id));
+        presentedVideo.filePath = publicImageKitPlaybackUrl(presentedVideo)
+            || signedMediaPath(String(video._id), String(req.account._id));
         presentedVideo.isOwner = true;
         presentedVideo.mediaAvailable = true;
         presentedVideo.channel = {
@@ -208,7 +209,8 @@ async function attachChannelInfo(videos, account) {
         return {
             ...publicVideo,
             isOwner: Boolean(account?._id && String(video.uploader) === String(account._id)),
-            filePath: signedMediaPath(String(video._id), account?._id ? String(account._id) : ""),
+            filePath: publicImageKitPlaybackUrl(video)
+                || signedMediaPath(String(video._id), account?._id ? String(account._id) : ""),
             channel: {
                 _id: channel?._id ? String(channel._id) : "",
                 name: channel?.name || user?.channelName || video.videoChannel,
