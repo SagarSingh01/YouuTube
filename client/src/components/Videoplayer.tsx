@@ -43,6 +43,7 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const previewRef = useRef<HTMLVideoElement>(null);
     const autoPlayAttemptedRef = useRef(false);
+    const mediaRefreshAttemptedRef = useRef(false);
     const sourceSwitchRef = useRef<{ time: number; wasPlaying: boolean; previousUrl: string } | null>(null);
     const failedSourceUrlsRef = useRef(new Set<string>());
     const lastSurfaceTapRef = useRef<{ at: number; timer: number } | null>(null);
@@ -372,7 +373,7 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
             onPointerMove={() => { setControlsVisible(true); setActivity((value) => value + 1); }}
             onPointerLeave={() => { if (isPlaying) setControlsVisible(false); setPreviewTime(null); }}
         >
-            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center"><p className="font-semibold text-white">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button type="button" onClick={() => { failedSourceUrlsRef.current.clear(); sourceSwitchRef.current = null; setActiveSourceUrl(video.filePath); setError(""); }} className="cursor-pointer rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></div> : <>
+            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center"><p className="font-semibold text-white">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button type="button" onClick={() => { failedSourceUrlsRef.current.clear(); sourceSwitchRef.current = null; mediaRefreshAttemptedRef.current = false; setActiveSourceUrl(video.filePath); setError(""); }} className="cursor-pointer rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></div> : <>
                 <video
                     ref={videoRef}
                     key={video._id}
@@ -419,8 +420,30 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
                         saveProgress();
                         if (nextVideo && autoPlayNext) setCountdown(8);
                     }}
-                    onError={() => {
+                    onError={async () => {
                         failedSourceUrlsRef.current.add(activeSourceUrl);
+                        if (!mediaRefreshAttemptedRef.current && activeSourceUrl.startsWith("/media/")) {
+                            mediaRefreshAttemptedRef.current = true;
+                            try {
+                                const response = await API.get(`/api/video/${encodeURIComponent(video._id)}`);
+                                const freshUrl = response.data?.video?.filePath;
+                                if (freshUrl && freshUrl !== activeSourceUrl) {
+                                    const element = videoRef.current;
+                                    sourceSwitchRef.current = {
+                                        time: element?.currentTime || currentTime,
+                                        wasPlaying: Boolean(element && !element.paused),
+                                        previousUrl: activeSourceUrl,
+                                    };
+                                    setError("");
+                                    setIsBuffering(true);
+                                    setActiveSourceUrl(freshUrl);
+                                    toast.info("Refreshing the video link…");
+                                    return;
+                                }
+                            } catch (refreshError) {
+                                console.warn("Could not refresh the video link:", refreshError);
+                            }
+                        }
                         const alternateSource = sourceOptions.find((source) => !failedSourceUrlsRef.current.has(source.url));
                         if (alternateSource) {
                             const element = videoRef.current;

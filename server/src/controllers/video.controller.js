@@ -10,6 +10,8 @@ import { activeMembership } from "../services/membershipAccess.js";
 import { isAssetSignatureValid, signedMediaPath } from "../services/mediaAccess.js";
 import { hasPlanAccess, PLAN_RANK } from "../services/membershipPlans.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
+import { deleteImageKitFile, fetchImageKitAsset, imageKitConfigured, isImageKitAssetUrl, pipeRemoteAsset, uploadImageKitFile } from "../services/imageKitStorage.js";
+import { storedVideoExists } from "../services/videoPresentation.js";
 
 const uploadRoot = uploadDirectory;
 
@@ -71,6 +73,8 @@ export async function uploadVideo(req, res) {
     const tags = String(req.body.tags || "").split(",").map((tag) => tag.trim().slice(0, 30)).filter(Boolean).slice(0, 15);
     let savedVideoPath = "";
     let savedThumbnailPath = "";
+    let savedVideoStorageId = "";
+    let savedThumbnailStorageId = "";
 
     try {
         if (!videoFile) {
@@ -116,8 +120,24 @@ export async function uploadVideo(req, res) {
             return res.status(403).json({ message: "Create a channel before uploading videos." });
         }
 
-        savedVideoPath = await moveUpload(videoFile, "videos");
-        savedThumbnailPath = thumbnailFile ? await moveUpload(thumbnailFile, "thumbnails") : "";
+        if (process.env.NODE_ENV === "production" && !imageKitConfigured() && !process.env.UPLOAD_DIR?.trim()) {
+            await cleanTemporaryUploads([videoFile, thumbnailFile]);
+            return res.status(503).json({ message: "Uploads need durable media storage. Configure IMAGEKIT_PRIVATE_KEY or mount a persistent disk and set UPLOAD_DIR on the API service." });
+        }
+
+        if (imageKitConfigured()) {
+            const videoAsset = await uploadImageKitFile(videoFile, "videos");
+            savedVideoPath = videoAsset.url;
+            savedVideoStorageId = videoAsset.fileId;
+            if (thumbnailFile) {
+                const thumbnailAsset = await uploadImageKitFile(thumbnailFile, "thumbnails");
+                savedThumbnailPath = thumbnailAsset.url;
+                savedThumbnailStorageId = thumbnailAsset.fileId;
+            }
+        } else {
+            savedVideoPath = await moveUpload(videoFile, "videos");
+            savedThumbnailPath = thumbnailFile ? await moveUpload(thumbnailFile, "thumbnails") : "";
+        }
         const video = await videoModel.create({
             videoTitle: title,
             description,
@@ -129,20 +149,41 @@ export async function uploadVideo(req, res) {
             fileName: path.basename(videoFile.originalname).slice(0, 180),
             fileType: videoFile.mimetype,
             filePath: savedVideoPath,
+            fileStorageId: savedVideoStorageId,
             fileSize: String(videoFile.size),
             duration: Math.min(86400, Math.max(0, Number(req.body.duration) || 0)),
             thumbnailPath: savedThumbnailPath,
+            thumbnailStorageId: savedThumbnailStorageId,
             videoChannel: channel.name,
             channelId: channel._id,
             uploader: req.account._id,
         });
 
-        return res.status(201).json({ message: "Video published to your channel.", video });
+        await cleanTemporaryUploads([videoFile, thumbnailFile]);
+        const presentedVideo = video.toObject();
+        delete presentedVideo.uploader;
+        delete presentedVideo.channelId;
+        delete presentedVideo.fileStorageId;
+        delete presentedVideo.thumbnailStorageId;
+        presentedVideo.filePath = signedMediaPath(String(video._id), String(req.account._id));
+        presentedVideo.isOwner = true;
+        presentedVideo.mediaAvailable = true;
+        presentedVideo.channel = {
+            _id: String(channel._id),
+            name: channel.name,
+            image: channel.image || "",
+            subscribers: Number(channel.subscribers) || 0,
+        };
+        return res.status(201).json({ message: "Video published to your channel.", video: presentedVideo });
     } catch (error) {
         await Promise.all([videoFile?.path, thumbnailFile?.path].filter(Boolean).map((file) => unlink(file).catch(() => {})));
-        await Promise.all([savedVideoPath, savedThumbnailPath].filter(Boolean).map((storedPath) => unlink(path.join(uploadRoot, storedPath.replace(/^\/uploads\//, ""))).catch(() => {})));
+        await Promise.all([savedVideoPath, savedThumbnailPath].filter((storedPath) => storedPath.startsWith("/uploads/")).map((storedPath) => unlink(path.join(uploadRoot, storedPath.replace(/^\/uploads\//, ""))).catch(() => {})));
+        await Promise.all([savedVideoStorageId, savedThumbnailStorageId].filter(Boolean).map((fileId) => deleteImageKitFile(fileId).catch(() => {})));
         console.error("Video upload failed:", error.message);
-        return res.status(500).json({ message: "Unable to publish this video. Please try again." });
+        const status = error.statusCode === 413 ? 413 : 500;
+        return res.status(status).json({ message: error.message?.includes("ImageKit") || /media (upload|storage) failed|media provider|timed out/i.test(error.message || "")
+            ? "Video storage is temporarily unavailable. Your upload was not published; please try again shortly."
+            : "Unable to publish this video. Please try again." });
     }
 }
 
@@ -162,6 +203,8 @@ async function attachChannelInfo(videos, account) {
         const publicVideo = { ...video };
         delete publicVideo.uploader;
         delete publicVideo.channelId;
+        delete publicVideo.fileStorageId;
+        delete publicVideo.thumbnailStorageId;
         return {
             ...publicVideo,
             isOwner: Boolean(account?._id && String(video.uploader) === String(account._id)),
@@ -176,12 +219,17 @@ async function attachChannelInfo(videos, account) {
     });
 }
 
+async function keepPlayableVideos(videos) {
+    const available = await Promise.all(videos.map(storedVideoExists));
+    return videos.filter((_video, index) => available[index]);
+}
+
 export async function getAllVideo(req, res) {
     try {
         const visibility = req.account
             ? { $or: [{ visibility: "public" }, { uploader: req.account._id, visibility: { $in: ["private", "unlisted"] } }] }
             : { visibility: "public" };
-        const videos = await videoModel.find({ status: "active", ...visibility }).sort({ createdAt: -1 }).lean();
+        const videos = await keepPlayableVideos(await videoModel.find({ status: "active", ...visibility }).sort({ createdAt: -1 }).lean());
         return res.status(200).json({ message: "Videos fetched successfully.", videos: await attachChannelInfo(videos, req.account) });
     } catch (error) {
         console.error("Video list failed:", error.message);
@@ -197,11 +245,11 @@ export async function getVideoSuggestions(req, res) {
         const visibility = req.account
             ? { $or: [{ visibility: "public" }, { uploader: req.account._id, visibility: { $in: ["private", "unlisted"] } }] }
             : { visibility: "public" };
-        const matches = await videoModel.find({
+        const matches = await keepPlayableVideos(await videoModel.find({
             status: "active",
             ...visibility,
             $or: [{ videoTitle: { $regex: safeQuery, $options: "i" } }, { videoChannel: { $regex: safeQuery, $options: "i" } }],
-        }).sort({ views: -1, createdAt: -1 }).limit(12).lean();
+        }).sort({ views: -1, createdAt: -1 }).limit(12).lean());
         const videos = await attachChannelInfo(matches, req.account);
         return res.status(200).json({ suggestions: videos.map((video) => ({
             _id: video._id,
@@ -223,6 +271,7 @@ export async function getVideo(req, res) {
         if (!video || (video.visibility === "private" && String(video.uploader) !== String(req.account?._id))) {
             return res.status(404).json({ message: "Video not found." });
         }
+        if (!(await storedVideoExists(video))) return res.status(404).json({ message: "This upload is no longer available. The channel owner needs to upload the video again." });
         const membership = req.account?._id ? await activeMembership(req.account._id) : null;
         const currentPlan = membership?.plan || "Free";
         if (!hasPlanAccess(currentPlan, video.minimumPlan || (video.isPremium ? "Bronze" : "Free")) && String(video.uploader) !== String(req.account?._id)) {
@@ -243,7 +292,7 @@ export async function getChannelVideos(req, res) {
         const channelOwnerId = channel ? String(channel.owner) : channelOrOwnerId;
         const isOwner = String(req.account?._id || "") === channelOwnerId;
         const filter = { uploader: channelOwnerId, status: "active", ...(isOwner ? {} : { visibility: "public" }) };
-        const videos = await videoModel.find(filter).sort({ createdAt: -1 }).lean();
+        const videos = await keepPlayableVideos(await videoModel.find(filter).sort({ createdAt: -1 }).lean());
         return res.status(200).json({ videos: await attachChannelInfo(videos, req.account) });
     } catch (error) {
         console.error("Channel videos failed:", error.message);
@@ -269,6 +318,23 @@ export async function streamMedia(req, res) {
         const isOwner = uid && String(video.uploader) === String(uid);
         if (video.visibility === "private" && !isOwner) return res.status(403).end();
         if (!hasPlanAccess((await activeMembership(uid))?.plan || "Free", video.minimumPlan || (video.isPremium ? "Bronze" : "Free")) && !isOwner) return res.status(403).end();
+        if (isImageKitAssetUrl(video.filePath)) {
+            const upstream = await fetchImageKitAsset(video.filePath, req.headers.range ? { range: req.headers.range } : {});
+            if (![200, 206, 416].includes(upstream.status)) {
+                await upstream.body?.cancel().catch(() => {});
+                return res.status(upstream.status === 404 ? 404 : 502).end();
+            }
+            res.status(upstream.status);
+            for (const header of ["content-type", "content-length", "content-range", "accept-ranges", "last-modified", "etag"]) {
+                const value = upstream.headers.get(header);
+                if (value) res.setHeader(header, value);
+            }
+            res.setHeader("Content-Type", video.fileType || upstream.headers.get("content-type") || "application/octet-stream");
+            res.setHeader("Cache-Control", "private, no-store");
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            if (upstream.status === 416) return res.end();
+            return pipeRemoteAsset(upstream, res);
+        }
         if (!video.filePath?.startsWith("/uploads/videos/")) return res.status(404).end();
         const filePath = storedPath(video.filePath);
         if (!filePath) return res.status(404).end();
@@ -323,6 +389,9 @@ export async function deleteVideo(req, res) {
         await video.save();
         await Promise.all([video.filePath, video.thumbnailPath].map(storedPath).filter(Boolean).map((file) => unlink(file).catch((error) => {
             if (error.code !== "ENOENT") console.error("Could not remove deleted video asset:", error.message);
+        })));
+        await Promise.all([video.fileStorageId, video.thumbnailStorageId].filter(Boolean).map((fileId) => deleteImageKitFile(fileId).catch((error) => {
+            console.error("Could not remove deleted cloud asset:", error.message);
         })));
         return res.status(200).json({ message: "Video removed from your channel." });
     } catch (error) {

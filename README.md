@@ -81,6 +81,9 @@ The complete variable lists and comments are in [`client/.env.example`](client/.
 | `FIREBASE_PROJECT_ID` | Firebase project whose ID tokens the API accepts. |
 | `CLIENT_URL` | Allowed web origin for API CORS. Use the exact deployed frontend origin in production. |
 | `MEDIA_SIGNING_SECRET` | Server-only secret used to sign media access URLs. Use a strong, stable random value in production. |
+| `IMAGEKIT_PRIVATE_KEY` | Server-only ImageKit key used to store uploaded videos and thumbnails durably. Do not add it to the client or commit it. |
+| `IMAGEKIT_URL_ENDPOINT` | Optional ImageKit URL endpoint for deployments using a custom CDN hostname. |
+| `UPLOAD_DIR` | Optional absolute path to a mounted persistent disk when filesystem storage is used instead of ImageKit. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Payment credentials. Use test credentials during development; never expose the secret to the browser. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Optional email delivery for receipts and security codes. |
 | `LOGIN_OTP_REQUIRED`, `LOGIN_OTP_SECRET`, `DEVICE_HASH_SECRET` | Optional server-enforced verification for unfamiliar device fingerprints. Configure email delivery too. |
@@ -97,7 +100,8 @@ Never commit `.env`, `.env.local`, private keys, payment secrets, database crede
 - Set the frontend `NEXT_PUBLIC_BACKEND_URL` to the deployed API's full HTTPS origin, and set every `NEXT_PUBLIC_FIREBASE_*` value to the same Firebase project that the API verifies. These `NEXT_PUBLIC_` values are embedded when the frontend is built, so rebuild and redeploy after changing them.
 - Set the API `CLIENT_URL` to the exact deployed frontend origin (scheme and host, without a trailing slash) and `FIREBASE_PROJECT_ID` to the matching Firebase project ID. Add the deployed frontend hostname to Firebase Authentication's Authorized domains and enable Google sign-in for that project.
 - Firebase Authentication uses browser-local persistence. The app caches only the signed-in profile fields in that browser so a temporary API interruption does not make the account menu appear signed out after refresh; protected actions still require a valid Firebase token and the API.
-- Store uploaded videos and thumbnails in private durable object storage before using ephemeral or multi-instance hosting. The current upload storage is on the API server's filesystem.
+- Configure `IMAGEKIT_PRIVATE_KEY` in the API service for durable video and thumbnail uploads. The upload API stores media in ImageKit and streams playback through the signed API route, preserving membership checks and byte-range playback. Keep the key server-only.
+- If using a persistent disk instead, mount it and set `UPLOAD_DIR` to its mount path. Render's default filesystem is ephemeral, and its free web services cannot attach persistent disks. Do not rely on the default `server/uploads` path for production uploads.
 - Runtime uploads, temporary files, and `.env` files are excluded from Git. The API removes legacy demo catalog records and their related activity when it starts.
 - Configure `MEDIA_SIGNING_SECRET`, the exact frontend origin in `CLIENT_URL`, Firebase authorized domains, MongoDB network access, and HTTPS before deployment.
 - Keep Razorpay in test mode until payment, failure, cancellation, duplicate-attempt, and verification flows have been exercised. Live keys require the explicit server setting `RAZORPAY_ALLOW_LIVE=true`.

@@ -22,6 +22,7 @@ interface Video {
     videoChannel: string;
     filePath: string;
     fileType: string;
+    mediaAvailable?: boolean;
     views: number;
     like: number;
     createdAt: string;
@@ -62,7 +63,7 @@ export default function Page() {
                 setLikedVideos(data);
             } catch (error) {
                 console.error("Liked Videos Fetch Error:", error);
-                setLikedVideos([]);
+                toast.error("Couldn't refresh your liked videos. Your saved list is still here.");
             } finally {
                 setLoading(false);
             }
@@ -192,9 +193,13 @@ export default function Page() {
                                     className="group flex flex-col gap-4 rounded-2xl border border-border p-3 transition-colors hover:bg-muted/30 sm:flex-row sm:gap-5 sm:p-4"
                                 >
                                     {/* Actual video preview */}
-                                    <Link
+                                    {video.mediaAvailable === false ? (
+                                        <div className="flex aspect-video w-full shrink-0 items-center justify-center rounded-xl bg-muted px-4 text-center text-sm text-muted-foreground sm:w-64 lg:w-80">
+                                            This upload is no longer available
+                                        </div>
+                                    ) : <Link
                                         href={watchUrl(video._id)}
-                                        className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black sm:w-64 lg:w-80"
+                                        className="group relative block aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-black sm:w-64 lg:w-80"
                                     >
                                         <video
                                             src={videoUrl}
@@ -216,17 +221,22 @@ export default function Page() {
                                                 <Play className="ml-0.5 size-5 fill-current" />
                                             </div>
                                         </div>
-                                    </Link>
+                                    </Link>}
 
                                     {/* Video details */}
                                     <div className="flex min-w-0 flex-1 flex-col">
                                         <div className="flex items-start justify-between gap-3">
-                                            <Link
+                                            {video.mediaAvailable === false ? (
+                                                <div className="min-w-0">
+                                                    <h2 className="line-clamp-2 text-base font-semibold leading-snug sm:text-lg">{video.videoTitle}</h2>
+                                                    <p className="mt-1 text-xs text-muted-foreground">The original upload is missing. Your like is still saved.</p>
+                                                </div>
+                                            ) : <Link
                                                 href={watchUrl(video._id)}
                                                 className="line-clamp-2 text-base font-semibold leading-snug hover:text-primary sm:text-lg"
                                             >
                                                 {video.videoTitle}
-                                            </Link>
+                                            </Link>}
 
                                             <Button
                                                 type="button"

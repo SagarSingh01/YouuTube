@@ -3,8 +3,8 @@ import video from "../models/video.model.js";
 import like from "../models/like.model.js";
 import { presentVideosForViewer } from "../services/videoPresentation.js";
 
-async function visibleReactions(reactions, userId) {
-    const visibleVideos = await presentVideosForViewer(reactions.filter((item) => item.videoid).map((item) => item.videoid), userId);
+async function visibleReactions(reactions, userId, options) {
+    const visibleVideos = await presentVideosForViewer(reactions.filter((item) => item.videoid).map((item) => item.videoid), userId, options);
     const byId = new Map(visibleVideos.map((item) => [String(item._id), item]));
     return reactions.map((item) => ({ ...item, videoid: byId.get(String(item.videoid?._id)) || null })).filter((item) => item.videoid);
 }
@@ -82,7 +82,7 @@ export async function getMyLikes(req, res) {
     try {
         const reactions = await like.find({ viewer: req.account._id, $or: [{ reaction: "like" }, { reaction: { $exists: false } }] })
             .populate({ path: "videoid", match: { status: "active" }, model: "videoFile" }).lean();
-        return res.status(200).json(await visibleReactions(reactions, req.account._id));
+        return res.status(200).json(await visibleReactions(reactions, req.account._id, { includeUnavailable: true }));
     } catch (error) {
         console.error("Liked video list failed:", error.message);
         return res.status(500).json({ message: "Unable to load your liked videos." });

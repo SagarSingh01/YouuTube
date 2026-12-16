@@ -54,7 +54,7 @@ export async function getHistory(req, res) {
         const items = await history.find({ viewer: req.account._id })
             .populate({ path: "videoid", match: { status: "active" }, model: "videoFile" })
             .sort({ createdAt: -1 }).lean();
-        const present = await presentVideosForViewer(items.filter((item) => item.videoid).map((item) => item.videoid), req.account._id);
+        const present = await presentVideosForViewer(items.filter((item) => item.videoid).map((item) => item.videoid), req.account._id, { includeUnavailable: true });
         const byId = new Map(present.map((item) => [String(item._id), item]));
         return res.status(200).json(items.map((item) => ({ ...item, videoid: byId.get(String(item.videoid?._id)) || null })).filter((item) => item.videoid));
     } catch (error) {

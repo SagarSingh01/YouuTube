@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { createReadStream } from "fs";
+import { Readable } from "node:stream";
 import { stat } from "fs/promises";
 import path from "path";
 import downloadModel from "../models/download.model.js";
@@ -10,6 +11,7 @@ import { activeMembership } from "../services/membershipAccess.js";
 import { assetSignature, isAssetSignatureValid } from "../services/mediaAccess.js";
 import { hasPlanAccess, istDayKey, MEMBERSHIP_PLANS } from "../services/membershipPlans.js";
 import { uploadDirectory } from "../lib/storagePaths.js";
+import { fetchImageKitAsset, isImageKitAssetUrl } from "../services/imageKitStorage.js";
 
 const uploadRoot = uploadDirectory;
 
@@ -269,15 +271,30 @@ export async function sendAuthorizedDownload(req, res) {
             return res.status(409).json({ message: "This download has already been used or is in progress." });
         }
         record.status = "downloading";
-        const filePath = path.resolve(uploadRoot, String(record.video.filePath).replace(/^\/uploads\//, ""));
-        if (!filePath.startsWith(`${path.resolve(uploadRoot, "videos")}${path.sep}`)) {
-            await releaseFailedDownload(record);
-            return res.status(404).end();
+        let mediaStream;
+        let contentLength;
+        if (isImageKitAssetUrl(record.video.filePath)) {
+            const upstream = await fetchImageKitAsset(record.video.filePath);
+            if (!upstream.ok || !upstream.body) {
+                await upstream.body?.cancel().catch(() => {});
+                await releaseFailedDownload(record);
+                return res.status(upstream.status === 404 ? 404 : 502).json({ message: "The video file could not be reached. Try again later." });
+            }
+            mediaStream = Readable.fromWeb(upstream.body);
+            contentLength = upstream.headers.get("content-length") || String(record.video.fileSize || "");
+        } else {
+            const filePath = path.resolve(uploadRoot, String(record.video.filePath).replace(/^\/uploads\//, ""));
+            if (!filePath.startsWith(`${path.resolve(uploadRoot, "videos")}${path.sep}`)) {
+                await releaseFailedDownload(record);
+                return res.status(404).end();
+            }
+            const details = await stat(filePath);
+            mediaStream = createReadStream(filePath);
+            contentLength = String(details.size);
         }
-        const details = await stat(filePath);
         const basename = path.basename(record.video.fileName || "video.mp4").replace(/[\r\n"\\]/g, "_");
         res.setHeader("Content-Type", record.video.fileType || "application/octet-stream");
-        res.setHeader("Content-Length", String(details.size));
+        if (contentLength) res.setHeader("Content-Length", contentLength);
         res.setHeader("Content-Disposition", `attachment; filename="${basename}"`);
         res.setHeader("Cache-Control", "private, no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
@@ -288,7 +305,7 @@ export async function sendAuthorizedDownload(req, res) {
             ]);
         });
         res.on("close", () => { if (!res.writableFinished) void releaseFailedDownload(record); });
-        return createReadStream(filePath).on("error", async (error) => {
+        return mediaStream.on("error", async (error) => {
             console.error("Video download stream failed:", error.message);
             await releaseFailedDownload(record);
             if (res.headersSent) res.destroy(error);

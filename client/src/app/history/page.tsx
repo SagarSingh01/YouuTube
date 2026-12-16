@@ -23,6 +23,7 @@ interface Video {
     videoChannel: string;
     filePath: string;
     fileType: string;
+    mediaAvailable?: boolean;
     views: number;
     like: number;
     createdAt: string;
@@ -299,7 +300,7 @@ function Page() {
                         )}
 
                         {/* History videos */}
-                        {!viewLoading && !error && user && (
+                        {!viewLoading && user && (!error || history.length > 0) && (
                             <div className="space-y-10">
                                 {Object.entries(groupedHistory).length > 0 ? (
                                     Object.entries(groupedHistory).map(
@@ -321,7 +322,11 @@ function Page() {
                                                                 className="group flex flex-col gap-3 sm:flex-row sm:gap-4"
                                                             >
                                                                 {/* Video preview */}
-                                                                <Link
+                                                                {video.mediaAvailable === false ? (
+                                                                    <div className="flex aspect-video w-full shrink-0 items-center justify-center rounded-xl bg-muted px-4 text-center text-sm text-muted-foreground sm:w-64 lg:w-80">
+                                                                        This upload is no longer available
+                                                                    </div>
+                                                                ) : <Link
                                                                     href={watchUrl(video._id)}
                                                                     className="relative block aspect-video w-full shrink-0 overflow-hidden rounded-xl bg-muted sm:w-64 lg:w-80"
                                                                 >
@@ -346,19 +351,24 @@ function Page() {
                                                                     <span className="absolute bottom-2 right-2 rounded bg-black/75 px-2 py-1 text-xs font-medium text-white">
                                                                         Watch video
                                                                     </span>
-                                                                </Link>
+                                                                </Link>}
 
                                                                 {/* Video details */}
                                                                 <div className="flex min-w-0 flex-1 flex-col">
                                                                     <div className="flex items-start justify-between gap-3">
-                                                                        <Link
+                                                                        {video.mediaAvailable === false ? (
+                                                                            <div className="min-w-0">
+                                                                                <h3 className="line-clamp-2 text-sm font-semibold leading-6 sm:text-base">{video.videoTitle}</h3>
+                                                                                <p className="mt-1 text-xs text-muted-foreground">The original upload is missing. This history entry is still saved.</p>
+                                                                            </div>
+                                                                        ) : <Link
                                                                             href={watchUrl(video._id)}
                                                                             className="min-w-0"
                                                                         >
                                                                             <h3 className="line-clamp-2 text-sm font-semibold leading-6 transition-colors group-hover:text-muted-foreground sm:text-base">
                                                                                 {video.videoTitle}
                                                                             </h3>
-                                                                        </Link>
+                                                                        </Link>}
 
                                                                         <Button
                                                                             type="button"
