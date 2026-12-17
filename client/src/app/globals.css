@@ -148,6 +148,13 @@ body.studio-body {
   background: color-mix(in oklch, var(--primary) 22%, transparent);
 }
 
+.brand-wordmark {
+  font-family: Arial, "Helvetica Neue", sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.075em;
+  line-height: 1;
+}
+
 @media (min-width: 768px) {
   body.sidebar-compact [class~="md:ml-56"] {
     margin-left: 4.5rem;

@@ -113,7 +113,7 @@ export default function WatchPageContent({ id }: { id: string }) {
 
     return (
         <div className="min-h-screen bg-background p-3 sm:p-4 md:p-6">
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:gap-7">
                 <div className="min-w-0 space-y-4">
                     <VideoPlayer key={video._id} video={video} nextVideo={relatedVideos[0] || null} />
                     <Videoinfo key={video._id} video={video} />

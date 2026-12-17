@@ -14,6 +14,12 @@ import { API, useAuth } from "@/lib/AuthContext";
 
 interface CaptionTrack { src: string; label: string; lang?: string; }
 interface VideoRendition { label: string; url: string; fileType?: string; }
+type WebKitVideoElement = HTMLVideoElement & {
+    webkitEnterFullscreen?: () => void;
+    webkitPresentationMode?: string;
+    webkitSetPresentationMode?: (mode: "inline" | "picture-in-picture") => void;
+    webkitSupportsPresentationMode?: (mode: "picture-in-picture") => boolean;
+};
 interface Video {
     _id: string;
     filePath: string;
@@ -177,14 +183,24 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
 
     useEffect(() => {
         const element = playerRef.current;
+        const media = videoRef.current as WebKitVideoElement | null;
         if (!element) return;
-        const updateFullscreen = () => setIsFullscreen(document.fullscreenElement === element);
+        const updateFullscreen = () => setIsFullscreen(document.fullscreenElement === element || media?.webkitPresentationMode === "fullscreen");
+        const enterNativeFullscreen = () => setIsFullscreen(true);
+        const exitNativeFullscreen = () => setIsFullscreen(false);
         document.addEventListener("fullscreenchange", updateFullscreen);
-        return () => document.removeEventListener("fullscreenchange", updateFullscreen);
+        media?.addEventListener("webkitbeginfullscreen", enterNativeFullscreen);
+        media?.addEventListener("webkitendfullscreen", exitNativeFullscreen);
+        return () => {
+            document.removeEventListener("fullscreenchange", updateFullscreen);
+            media?.removeEventListener("webkitbeginfullscreen", enterNativeFullscreen);
+            media?.removeEventListener("webkitendfullscreen", exitNativeFullscreen);
+        };
     }, []);
 
     useEffect(() => {
-        queueMicrotask(() => setPipAvailable(Boolean(document.pictureInPictureEnabled)));
+        const media = videoRef.current as WebKitVideoElement | null;
+        queueMicrotask(() => setPipAvailable(Boolean(document.pictureInPictureEnabled || media?.webkitSupportsPresentationMode?.("picture-in-picture"))));
     }, []);
 
     const play = useCallback(async (showBlockedMessage = true) => {
@@ -296,19 +312,34 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
     }, [captionsEnabled]);
 
     const toggleFullscreen = useCallback(async () => {
-        if (!playerRef.current) return;
+        const player = playerRef.current;
+        const media = videoRef.current as WebKitVideoElement | null;
+        if (!player) return;
         try {
             if (document.fullscreenElement) await document.exitFullscreen();
-            else await playerRef.current.requestFullscreen();
+            else if (player.requestFullscreen) {
+                try { await player.requestFullscreen(); }
+                catch (fullscreenError) {
+                    if (!media?.webkitEnterFullscreen) throw fullscreenError;
+                    media.webkitEnterFullscreen();
+                }
+            }
+            else media?.webkitEnterFullscreen?.();
         } catch (fullscreenError) { console.error("Fullscreen is unavailable:", fullscreenError); }
     }, []);
 
     const togglePictureInPicture = useCallback(async () => {
-        const element = videoRef.current;
-        if (!element || !document.pictureInPictureEnabled) return;
+        const element = videoRef.current as WebKitVideoElement | null;
+        if (!element) return;
         try {
-            if (document.pictureInPictureElement) await document.exitPictureInPicture();
-            else await element.requestPictureInPicture();
+            if (document.pictureInPictureEnabled && element.requestPictureInPicture) {
+                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                else await element.requestPictureInPicture();
+                return;
+            }
+            if (element.webkitSetPresentationMode && element.webkitSupportsPresentationMode?.("picture-in-picture")) {
+                element.webkitSetPresentationMode(element.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
+            }
         } catch (pipError) { console.error("Picture-in-Picture is unavailable:", pipError); }
     }, []);
 
@@ -364,16 +395,16 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
 
     const percentage = duration ? Math.min(100, currentTime / duration * 100) : 0;
 
-    return <div className={theaterMode ? "fixed inset-0 z-[60] flex items-center justify-center bg-black p-3 sm:p-8" : "relative w-full overflow-hidden rounded-2xl bg-black shadow-xl"}>
+    return <div className={theaterMode ? "fixed inset-0 z-[60] flex items-center justify-center bg-black p-2 sm:p-8" : "relative w-full rounded-xl bg-black shadow-xl sm:rounded-2xl"}>
         <div
             ref={playerRef}
             tabIndex={0}
             aria-label="Video player. Double-tap the left or right side to seek 10 seconds. Shortcuts: space or K play/pause, arrows seek and adjust volume, M mute, F fullscreen, T theater, C captions, P picture in picture, N next video."
-            className={`group/player relative aspect-video w-full overflow-hidden bg-black text-white outline-none ${theaterMode ? "max-h-full max-w-[min(100%,1600px)] rounded-xl" : "rounded-2xl"} ${isPlaying && !controlsVisible ? "cursor-none" : "cursor-default"}`}
+            className={`group/player relative aspect-video w-full bg-black text-white outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70 ${theaterMode ? "max-h-full max-w-[min(100%,1600px)] rounded-lg sm:rounded-xl" : "rounded-xl sm:rounded-2xl"} ${isPlaying && !controlsVisible ? "cursor-none" : "cursor-default"}`}
             onPointerMove={() => { setControlsVisible(true); setActivity((value) => value + 1); }}
             onPointerLeave={() => { if (isPlaying) setControlsVisible(false); setPreviewTime(null); }}
         >
-            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center"><p className="font-semibold text-white">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button type="button" onClick={() => { failedSourceUrlsRef.current.clear(); sourceSwitchRef.current = null; mediaRefreshAttemptedRef.current = false; setActiveSourceUrl(video.filePath); setError(""); }} className="cursor-pointer rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></div> : <>
+            {error ? <div className="flex size-full flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950 p-6 text-center sm:rounded-2xl"><p className="font-semibold text-white">Unable to play this video</p><p className="max-w-md text-sm text-zinc-400">{error}</p><button type="button" onClick={() => { failedSourceUrlsRef.current.clear(); sourceSwitchRef.current = null; mediaRefreshAttemptedRef.current = false; setActiveSourceUrl(video.filePath); setError(""); }} className="cursor-pointer rounded-full bg-white px-5 py-2 text-sm font-semibold text-black">Try again</button></div> : <>
                 <video
                     ref={videoRef}
                     key={video._id}
@@ -462,44 +493,48 @@ export default function VideoPlayer({ video, nextVideo }: VideoPlayerProps) {
                         setIsBuffering(false);
                         setError("This video source could not be loaded. Try again or choose another video.");
                     }}
-                    className="size-full bg-black object-contain"
+                    className="size-full rounded-xl bg-black object-contain sm:rounded-2xl"
                 >
                     {video.captions?.map((track) => <track key={track.src} kind="captions" src={track.src} srcLang={track.lang || "en"} label={track.label} />)}
                 </video>
-                {isBuffering && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><LoaderCircle className="size-11 animate-spin drop-shadow" aria-label="Buffering" /></div>}
-                {!isPlaying && countdown === null && <button aria-label="Play video" onClick={togglePlay} className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white shadow-xl backdrop-blur-sm transition hover:scale-105 hover:bg-black/75"><Play className="ml-1 size-8 fill-current" /></button>}
+                {isBuffering && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><LoaderCircle className="size-9 animate-spin drop-shadow sm:size-11" aria-label="Buffering" /></div>}
+                {!isPlaying && countdown === null && <button aria-label="Play video" onClick={togglePlay} className="absolute left-1/2 top-1/2 flex size-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white shadow-xl backdrop-blur-sm transition hover:scale-105 hover:bg-black/75 sm:size-16"><Play className="ml-1 size-7 fill-current sm:size-8" /></button>}
                 {countdown !== null && nextVideo && <div className="absolute inset-0 z-10 flex items-start justify-center bg-black/20 px-3 pt-3 sm:items-end sm:justify-end sm:px-8 sm:pb-24 sm:pt-0"><div className="w-full max-w-sm rounded-2xl border border-white/15 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur sm:p-4"><p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Up next · {countdown}s</p><p className="mt-1.5 line-clamp-2 text-sm font-semibold sm:text-base">{nextTitle}</p><div className="mt-3 flex gap-2"><button onClick={() => router.push(watchUrl(nextVideo._id))} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black">Play now</button><button onClick={() => setCountdown(null)} className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20">Cancel</button></div></div></div>}
-                <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 pb-2 pt-12 transition-opacity duration-200 sm:px-5 sm:pb-4 ${controlsVisible || !isPlaying ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+                <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-2 pb-2 pt-10 transition-opacity duration-200 sm:px-5 sm:pb-4 sm:pt-12 ${controlsVisible || !isPlaying ? "opacity-100" : "pointer-events-none opacity-0"}`}>
                     <div className="relative mb-2 flex h-5 items-center" onPointerLeave={() => setPreviewTime(null)}>
                         {previewTime !== null && <div className="pointer-events-none absolute bottom-7 z-10 w-40 -translate-x-1/2 overflow-hidden rounded-lg border border-white/20 bg-zinc-950 shadow-xl" style={{ left: `${duration ? previewTime / duration * 100 : 0}%` }}><video ref={previewRef} src={videoUrl} muted preload="metadata" className="aspect-video w-full bg-black object-cover" onLoadedMetadata={(event) => { event.currentTarget.currentTime = previewTime; }} /><span className="block py-1 text-center text-xs font-medium">{formatTime(previewTime)}</span></div>}
                         <div className="pointer-events-none absolute inset-x-0 mx-0.5 h-1 overflow-hidden rounded-full bg-white/30"><span className="absolute inset-y-0 left-0 bg-white/45" style={{ width: `${buffered}%` }} /><span className="absolute inset-y-0 left-0 bg-red-500" style={{ width: `${percentage}%` }} /></div>
                         <input aria-label="Seek video" aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`} type="range" min={0} max={duration || 1} step={0.1} value={Math.min(currentTime, duration || 0)} onPointerMove={onTimelinePointerMove} onPointerDown={onTimelinePointerMove} onChange={(event) => { const time = Number(event.target.value); if (videoRef.current) videoRef.current.currentTime = time; setCurrentTime(time); }} className="relative z-[1] h-5 w-full cursor-pointer appearance-none bg-transparent accent-red-500 [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-red-500" />
                     </div>
 
-                    <div className="flex items-center gap-1 sm:gap-2">
+                    <div className="flex min-w-0 items-center gap-0.5 sm:gap-2">
                         <button onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"} title="Play/pause (Space)" className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15">{isPlaying ? <Pause className="size-5 fill-current"/> : <Play className="ml-0.5 size-5 fill-current"/>}</button>
-                        <button onClick={() => seek(-10)} aria-label="Back 10 seconds" title="Back 10 seconds (â†)" className="hidden size-8 shrink-0 items-center justify-center rounded-full hover:bg-white/15 sm:flex"><SkipBack className="size-4"/><span className="sr-only">10 seconds</span></button>
-                        <button onClick={() => seek(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds (â†’)" className="hidden size-8 shrink-0 items-center justify-center rounded-full hover:bg-white/15 sm:flex"><SkipForward className="size-4"/><span className="sr-only">10 seconds</span></button>
-                        <button onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title="Mute (M)" className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-white/15">{muted || volume === 0 ? <VolumeX className="size-5"/> : <Volume2 className="size-5"/>}</button>
-                        <input aria-label="Volume" type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(event) => handleVolumeChange(Number(event.target.value))} className="h-1 w-12 cursor-pointer accent-white sm:w-20" />
-                        <span className="ml-1 whitespace-nowrap text-[10px] tabular-nums sm:ml-2 sm:text-sm">{formatTime(currentTime)} <span className="text-white/55">/ {formatTime(duration)} · −{formatTime(Math.max(0,duration-currentTime))}</span></span>
+                        <button onClick={() => seek(-10)} aria-label="Back 10 seconds" title="Back 10 seconds (Left arrow)" className="hidden size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15 sm:flex"><SkipBack className="size-4"/><span className="sr-only">10 seconds</span></button>
+                        <button onClick={() => seek(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds (Right arrow)" className="hidden size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15 sm:flex"><SkipForward className="size-4"/><span className="sr-only">10 seconds</span></button>
+                        <button onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title="Mute (M)" className="flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15">{muted || volume === 0 ? <VolumeX className="size-5"/> : <Volume2 className="size-5"/>}</button>
+                        <input aria-label="Volume" type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(event) => handleVolumeChange(Number(event.target.value))} className="hidden h-1 w-12 cursor-pointer accent-white sm:block sm:w-20" />
+                        <span className="ml-0.5 flex shrink-0 items-center whitespace-nowrap text-[10px] tabular-nums sm:ml-2 sm:text-sm">{formatTime(currentTime)} <span className="text-white/55"> / {formatTime(duration)}<span className="hidden sm:inline"> · −{formatTime(Math.max(0,duration-currentTime))}</span></span></span>
                         <span className="hidden rounded bg-black/35 px-1.5 py-1 text-[10px] font-medium text-white/75 lg:inline">{quality || "Original"}{completed ? " · Watched" : ""}</span>
-                        <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
-                            {captionsAvailable && <button onClick={toggleCaptions} aria-label="Toggle captions" aria-pressed={captionsEnabled} title="Captions (C)" className={`flex size-8 items-center justify-center rounded-full hover:bg-white/15 ${captionsEnabled ? "text-red-400" : ""}`}><Captions className="size-5"/></button>}
+                        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+                            {captionsAvailable && <button onClick={toggleCaptions} aria-label="Toggle captions" aria-pressed={captionsEnabled} title="Captions (C)" className={`flex size-9 items-center justify-center rounded-full hover:bg-white/15 ${captionsEnabled ? "text-red-400" : ""}`}><Captions className="size-5"/></button>}
                             <button onClick={() => { const value = !autoPlayNext; setAutoPlayNext(value); localStorage.setItem("youtube-autoplay-next", String(value)); }} aria-label={`Autoplay ${autoPlayNext ? "on" : "off"}`} title={`Autoplay ${autoPlayNext ? "on" : "off"}`} className={`hidden size-8 items-center justify-center rounded-full hover:bg-white/15 sm:flex ${autoPlayNext ? "text-white" : "text-white/45"}`}><span className="text-xs font-semibold">Auto</span></button>
-                            <button onClick={() => setTheaterMode((value) => !value)} aria-label={theaterMode ? "Exit theater mode" : "Theater mode"} title="Theater mode (T)" className="hidden size-8 items-center justify-center rounded-full hover:bg-white/15 md:flex">{theaterMode ? <Shrink className="size-5"/> : <Expand className="size-5"/>}</button>
-                            <button onClick={() => { void togglePictureInPicture(); }} aria-label="Picture in picture" title="Picture-in-Picture (P)" disabled={!pipAvailable} className="hidden size-8 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-40 md:flex"><PictureInPicture2 className="size-5"/></button>
+                            <button onClick={() => setTheaterMode((value) => !value)} aria-label={theaterMode ? "Exit theater mode" : "Theater mode"} title="Theater mode (T)" className="hidden size-9 items-center justify-center rounded-full hover:bg-white/15 md:flex">{theaterMode ? <Shrink className="size-5"/> : <Expand className="size-5"/>}</button>
+                            <button onClick={() => { void togglePictureInPicture(); }} aria-label="Picture in picture" title="Picture-in-Picture (P)" disabled={!pipAvailable} className="hidden size-9 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-40 md:flex"><PictureInPicture2 className="size-5"/></button>
                             <details className="group/settings relative">
-                                <summary aria-label="Playback settings" title="Settings" className="flex size-8 cursor-pointer list-none items-center justify-center rounded-full hover:bg-white/15"><Settings2 className="size-5 transition-transform group-open/settings:rotate-45"/></summary>
-                                <div className="absolute bottom-11 right-0 z-20 w-60 rounded-xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur">
+                                <summary aria-label="Playback settings" title="Settings" className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full hover:bg-white/15"><Settings2 className="size-5 transition-transform group-open/settings:rotate-45"/></summary>
+                                <div className="absolute bottom-11 right-0 z-20 max-h-[min(22rem,calc(100dvh-6rem))] w-[min(15rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur">
                                     <div className="mb-2 flex items-center justify-between gap-2 text-sm"><label htmlFor={`quality-${video._id}`}>Quality</label><select id={`quality-${video._id}`} aria-label="Video quality" value={activeSourceUrl} onChange={(event) => changeQuality(event.target.value)} className="max-w-36 rounded-md bg-white/10 px-2 py-1 text-white outline-none">{sourceOptions.map((source) => <option key={source.url} value={source.url} className="bg-zinc-900">{source.label}</option>)}</select></div>
                                     <div className="mb-2 flex items-center justify-between text-sm"><span>Playback speed</span><select aria-label="Playback speed" value={playbackRate} onChange={(event) => { const speed = Number(event.target.value); setPlaybackRate(speed); if (videoRef.current) videoRef.current.playbackRate = speed; }} className="rounded-md bg-white/10 px-2 py-1 text-white outline-none">{SPEEDS.map((speed)=><option key={speed} value={speed} className="bg-zinc-900">{speed}×</option>)}</select></div>
+                                    <label className="mb-2 flex items-center gap-3 text-sm sm:hidden"><span className="min-w-12">Volume</span><input aria-label="Volume" type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(event) => handleVolumeChange(Number(event.target.value))} className="h-1 min-w-0 flex-1 cursor-pointer accent-white" /></label>
+                                    {pipAvailable && <button type="button" onClick={() => { void togglePictureInPicture(); }} className="mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/10 md:hidden"><PictureInPicture2 className="size-4" />Picture-in-Picture</button>}
+                                    <button type="button" onClick={() => { const value = !autoPlayNext; setAutoPlayNext(value); localStorage.setItem("youtube-autoplay-next", String(value)); }} className="mb-2 flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-white/10 sm:hidden"><span>Autoplay next video</span><span className={autoPlayNext ? "text-red-400" : "text-white/50"}>{autoPlayNext ? "On" : "Off"}</span></button>
+                                    <button type="button" onClick={() => setTheaterMode((value) => !value)} className="mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/10 md:hidden">{theaterMode ? <Shrink className="size-4" /> : <Expand className="size-4" />}{theaterMode ? "Exit theater mode" : "Theater mode"}</button>
                                     <div className="my-2 border-t border-white/10"/>
                                     <div className="flex items-center justify-between gap-2 text-sm"><label htmlFor={`completion-${video._id}`}>Mark watched at</label><select id={`completion-${video._id}`} value={completionThreshold} onChange={(event) => { const threshold = Number(event.target.value); setCompletionThreshold(threshold); localStorage.setItem("youtube-completion-threshold", String(threshold)); }} className="rounded-md bg-white/10 px-2 py-1 text-white outline-none">{[0.75,0.8,0.9,0.95,1].map((value)=><option key={value} value={value} className="bg-zinc-900">{Math.round(value*100)}%</option>)}</select></div>
                                     <p className="mt-3 text-[11px] leading-relaxed text-white/50">{activeSourceLabel} · {quality || "Reading resolution"} · {nextVideo ? "Next video will play at the end" : "No next video in this feed"}</p>
                                 </div>
                             </details>
-                            <button onClick={() => { void toggleFullscreen(); }} aria-label={isFullscreen ? "Exit full screen" : "Full screen"} title="Fullscreen (F)" className="flex size-8 items-center justify-center rounded-full hover:bg-white/15">{isFullscreen ? <Minimize className="size-5"/> : <Maximize className="size-5"/>}</button>
+                            <button onClick={() => { void toggleFullscreen(); }} aria-label={isFullscreen ? "Exit full screen" : "Full screen"} title="Fullscreen (F)" className="flex size-9 items-center justify-center rounded-full hover:bg-white/15">{isFullscreen ? <Minimize className="size-5"/> : <Maximize className="size-5"/>}</button>
                         </div>
                     </div>
                 </div>

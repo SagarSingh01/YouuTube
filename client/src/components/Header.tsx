@@ -155,7 +155,6 @@ export default function Header() {
     const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
     const [suggestionsOpen, setSuggestionsOpen] = useState(false);
     const [channelDialogOpen, setChannelDialogOpen] = useState(false);
-    const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
     const channelPath = user?.channelName ? user.channelId || user._id : undefined;
 
     useEffect(() => {
@@ -188,7 +187,6 @@ export default function Header() {
         event.preventDefault();
         if (!query.trim()) return;
         router.push(`/search?q=${encodeURIComponent(query.trim())}`);
-        setMobileSearchOpen(false);
         setSuggestionsOpen(false);
     }
 
@@ -205,26 +203,25 @@ export default function Header() {
     };
 
     return <>
-        <header className="sticky top-0 z-50 flex h-16 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 text-foreground backdrop-blur sm:gap-4 sm:px-5">
+        <header className="sticky top-0 z-50 flex h-16 items-center gap-2 border-b border-border bg-background/95 px-3 text-foreground backdrop-blur sm:gap-4 sm:px-5">
             <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
                 <Button variant="ghost" size="icon" className="hidden rounded-full md:inline-flex" aria-label="Toggle navigation" onClick={() => window.dispatchEvent(new Event("youtube:toggle-sidebar"))}><Menu className="size-5" /></Button>
-                <Link href="/" aria-label="YouuTube India home" className="flex items-center gap-1.5 font-sans text-lg font-extrabold tracking-[-0.055em] sm:text-xl">
-                    <span className="flex h-[1.42rem] w-[2rem] shrink-0 items-center justify-center rounded-[0.52rem] bg-[#ff0033] text-white shadow-sm shadow-[#ff0033]/20"><svg viewBox="0 0 14 14" className="size-[0.9rem]" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5v9l7-4.5z" /></svg></span>
-                    <span className="hidden min-[380px]:inline">YouuTube</span>
-                    <span className="-ml-1 hidden self-start pt-0.5 text-[9px] font-semibold tracking-normal text-muted-foreground min-[380px]:inline sm:text-[10px]">IN</span>
+                <Link href="/" aria-label="YouuTube India home" className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="flex h-[1.5rem] w-[2.1rem] shrink-0 items-center justify-center rounded-[0.52rem] bg-[#ff0033] text-white shadow-sm shadow-[#ff0033]/20"><svg viewBox="0 0 14 14" className="size-[0.9rem]" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5v9l7-4.5z" /></svg></span>
+                    <span className="brand-wordmark text-[18px] sm:text-[21px]">YouuTube</span>
+                    <span className="-ml-1 self-start pt-0.5 text-[9px] font-semibold tracking-normal text-muted-foreground sm:text-[10px]">IN</span>
                 </Link>
             </div>
 
-            <form onSubmit={handleSearch} onBlur={closeSuggestionsOnBlur} className="relative mx-auto hidden max-w-[42rem] flex-1 items-center md:flex">
+            <form onSubmit={handleSearch} onBlur={closeSuggestionsOnBlur} className="relative mx-1 flex min-w-0 flex-1 items-center md:mx-auto md:max-w-[42rem]">
                 <div className="flex h-10 w-full overflow-hidden rounded-full border border-input bg-muted/30 focus-within:border-ring focus-within:bg-background focus-within:ring-1 focus-within:ring-ring">
-                    <Input value={query} onFocus={() => setSuggestionsOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") setSuggestionsOpen(false); }} onChange={(event) => { setQuery(event.target.value); setSuggestionsOpen(true); }} placeholder="Search" aria-label="Search videos" role="combobox" aria-expanded={suggestionsOpen && suggestions.length > 0} aria-controls="desktop-video-suggestions" className="h-full flex-1 rounded-none border-0 bg-transparent px-5 shadow-none focus-visible:ring-0" />
-                    <Button type="submit" variant="ghost" size="icon" aria-label="Search" className="h-full w-16 rounded-none border-l border-border bg-muted/50"><Search className="size-5" /></Button>
+                    <Input value={query} onFocus={() => setSuggestionsOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") setSuggestionsOpen(false); }} onChange={(event) => { setQuery(event.target.value); setSuggestionsOpen(true); }} placeholder="Search" aria-label="Search videos" role="combobox" aria-expanded={suggestionsOpen && suggestions.length > 0} aria-controls="video-suggestions" className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 shadow-none focus-visible:ring-0 sm:px-5" />
+                    <Button type="submit" variant="ghost" size="icon" aria-label="Search" className="h-full w-10 shrink-0 rounded-none border-l border-border bg-muted/50 sm:w-16"><Search className="size-5" /></Button>
                 </div>
-                {suggestionsOpen && <SuggestionList id="desktop-video-suggestions" suggestions={suggestions} onChoose={() => setSuggestionsOpen(false)} />}
+                {suggestionsOpen && <SuggestionList id="video-suggestions" suggestions={suggestions} onChoose={() => setSuggestionsOpen(false)} />}
             </form>
 
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <Button type="button" variant="ghost" size="icon" aria-label="Search videos" title="Search videos" className="rounded-full md:hidden" onClick={() => setMobileSearchOpen((open) => !open)}><Search className="size-5" /></Button>
+            <div className="hidden shrink-0 items-center gap-1 md:flex sm:gap-2">
                 <span role="img" aria-label="Voice search is not available" title="Voice search is not available" className="hidden size-10 items-center justify-center rounded-full bg-muted text-foreground md:flex"><Mic className="size-5" /></span>
                 <Button type="button" variant="secondary" className="h-10 rounded-full px-3 font-semibold sm:px-4" aria-label="Create or upload a video" onClick={createOrUpload}><Plus className="size-5 sm:mr-1.5" /><span className="hidden sm:inline">Create</span></Button>
                 <NotificationMenu />
@@ -232,13 +229,6 @@ export default function Header() {
             </div>
         </header>
 
-        {mobileSearchOpen && <form onSubmit={handleSearch} onBlur={closeSuggestionsOnBlur} className="fixed inset-x-0 top-16 z-40 border-b border-border bg-background p-3 shadow-lg md:hidden">
-            <div className="flex h-10 overflow-hidden rounded-full border border-input">
-                <Input autoFocus value={query} onFocus={() => setSuggestionsOpen(true)} onKeyDown={(event) => { if (event.key === "Escape") setSuggestionsOpen(false); }} onChange={(event) => { setQuery(event.target.value); setSuggestionsOpen(true); }} placeholder="Search videos" aria-label="Search videos" role="combobox" aria-expanded={suggestionsOpen && suggestions.length > 0} aria-controls="mobile-video-suggestions" className="h-full flex-1 rounded-none border-0 bg-transparent px-4 shadow-none focus-visible:ring-0" />
-                <Button type="submit" aria-label="Submit search" size="icon" className="h-full rounded-none"><Search className="size-4" /></Button>
-            </div>
-            {suggestionsOpen && <SuggestionList id="mobile-video-suggestions" suggestions={suggestions} onChoose={() => { setSuggestionsOpen(false); setMobileSearchOpen(false); }} />}
-        </form>}
         {channelDialogOpen && <Channeldialogue isOpen={channelDialogOpen} onClose={() => setChannelDialogOpen(false)} mode="create" />}
     </>;
 }
