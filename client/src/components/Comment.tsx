@@ -18,6 +18,7 @@ interface CommentHistory { version: number; body: string; action: string; edited
 interface CommentType {
   _id: string;
   isOwner: boolean;
+  isVideoOwner?: boolean;
   username: string;
   displayName: string;
   profilePicture: string;
@@ -39,7 +40,7 @@ interface CommentType {
   replies: CommentType[];
 }
 interface CaptchaChallenge { id: string; prompt: string; expiresInSeconds: number; }
-interface CommentProps { videoId: string; }
+interface CommentProps { videoId: string; collapsible?: boolean; }
 
 const LANGUAGES = [
   ["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"],
@@ -82,7 +83,7 @@ function updateInTree(comments: CommentType[], id: string, update: (comment: Com
     : { ...comment, replies: updateInTree(comment.replies || [], id, update) });
 }
 
-export default function Comment({ videoId }: CommentProps) {
+export default function Comment({ videoId, collapsible = false }: CommentProps) {
   const { user } = useAuth();
   const [comments, setComments] = useState<CommentType[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -90,6 +91,11 @@ export default function Comment({ videoId }: CommentProps) {
   const [preferredLanguage, setPreferredLanguage] = useState("en");
   const [sort, setSort] = useState("relevant");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [totalComments, setTotalComments] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [expanded, setExpanded] = useState(!collapsible);
   const [currentTime, setCurrentTime] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -129,23 +135,34 @@ export default function Comment({ videoId }: CommentProps) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const loadComments = useCallback(async () => {
+  const loadComments = useCallback(async (requestedPage = 1, append = false) => {
     setLoadError("");
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     try {
-      const response = await API.get(`/api/comment/${videoId}`, { params: { sort } });
-      setComments(Array.isArray(response.data) ? response.data : []);
+      const response = await API.get(`/api/comment/${videoId}`, { params: { sort, page: requestedPage, limit: 20 } });
+      const payload = response.data;
+      const incoming = Array.isArray(payload) ? payload : Array.isArray(payload.comments) ? payload.comments : [];
+      setComments((current) => {
+        if (!append) return incoming;
+        const known = new Set(current.map((comment) => comment._id));
+        return [...current, ...incoming.filter((comment: CommentType) => !known.has(comment._id))];
+      });
+      setTotalComments(Array.isArray(payload) ? payload.length : Number(payload.total) || 0);
+      setPage(Array.isArray(payload) ? 1 : Number(payload.page) || requestedPage);
+      setHasMore(!Array.isArray(payload) && Boolean(payload.hasMore));
     } catch (error) {
       console.error("Could not load comments:", error);
       setLoadError("Comments could not be loaded. Check your connection and try again.");
     } finally {
-      setLoading(false);
+      if (append) setLoadingMore(false);
+      else setLoading(false);
     }
   }, [sort, videoId]);
 
-  useEffect(() => { queueMicrotask(() => { void loadComments(); }); }, [loadComments]);
+  useEffect(() => { queueMicrotask(() => { void loadComments(1, false); }); }, [loadComments]);
 
   const commentTree = useMemo(() => makeTree(comments), [comments]);
-  const totalComments = comments.length;
 
   function requireSignIn() {
     if (user?._id) return true;
@@ -174,7 +191,7 @@ export default function Comment({ videoId }: CommentProps) {
       setCaptcha(null);
       setCaptchaAnswer("");
       setNotice("Comment posted.");
-      await loadComments();
+      await loadComments(1, false);
     } catch (error) {
       const response = (error as { response?: { status?: number; data?: { message?: string; captcha?: CaptchaChallenge } } }).response;
       setNotice(response?.data?.message || "We could not post your comment. Try again.");
@@ -212,8 +229,15 @@ export default function Comment({ videoId }: CommentProps) {
   async function removeComment(comment: CommentType) {
     try {
       await API.delete(`/api/comment/deletecomment/${comment._id}`);
-      setComments((previous) => updateInTree(previous, comment._id, (item) => ({ ...item, commentbody: "", isDeleted: true, version: item.version + 1 })));
-      setNotice("Comment deleted. Replies are still available.");
+      const isVideoOwnerModeration = Boolean(comment.isVideoOwner && !comment.isOwner);
+      setComments((previous) => updateInTree(previous, comment._id, (item) => ({
+        ...item,
+        commentbody: "",
+        isDeleted: !isVideoOwnerModeration,
+        isHidden: isVideoOwnerModeration,
+        version: item.version + 1,
+      })));
+      setNotice(isVideoOwnerModeration ? "Comment hidden from your video. Replies are still available." : "Comment deleted. Replies are still available.");
       return true;
     } catch (error) {
       const response = (error as { response?: { data?: { message?: string } } }).response;
@@ -298,6 +322,7 @@ export default function Comment({ videoId }: CommentProps) {
   function renderComment(comment: CommentType, depth = 0): ReactNode {
     const isOwner = comment.isOwner;
     const canEdit = isOwner && !comment.isDeleted && !comment.isHidden && currentTime > 0 && currentTime - new Date(comment.createdAt || comment.commentedon).getTime() <= EDIT_WINDOW_MS;
+    const canModerate = comment.isVideoOwner && !isOwner && !comment.isDeleted && !comment.isHidden;
     const displayDate = comment.createdAt || comment.commentedon;
     const displayText = showTranslation[comment._id] && translatedToById[comment._id] === preferredLanguage ? translationById[comment._id] : comment.commentbody;
     const longComment = displayText.length > 300;
@@ -339,6 +364,7 @@ export default function Comment({ videoId }: CommentProps) {
               {user && !isOwner && <Button size="sm" variant="ghost" className="h-8 rounded-full px-2.5" onClick={() => { setReportId(reportId === comment._id ? null : comment._id); setNotice(""); }}><ShieldAlert className="mr-1.5 size-4" />Report</Button>}
               {canEdit && <Button size="sm" variant="ghost" className="h-8 rounded-full px-2.5" onClick={() => { setEditingId(comment._id); setEditDraft(comment.commentbody); }}><Pencil className="mr-1.5 size-4" />Edit</Button>}
               {canEdit && <Button size="sm" variant="ghost" className="h-8 rounded-full px-2.5 hover:text-destructive" onClick={() => void deleteComment(comment)}><Trash2 className="mr-1.5 size-4" />Delete</Button>}
+              {canModerate && <Button size="sm" variant="ghost" className="h-8 rounded-full px-2.5 hover:text-destructive" onClick={() => void deleteComment(comment)}><Trash2 className="mr-1.5 size-4" />Remove</Button>}
             </>}
             {isOwner && <Button size="sm" variant="ghost" className="h-8 rounded-full px-2.5" onClick={() => void toggleHistory(comment)}><Clock3 className="mr-1.5 size-4" />History {historyOpenId === comment._id ? <ChevronUp className="ml-1 size-3" /> : <ChevronDown className="ml-1 size-3" />}</Button>}
           </div>
@@ -370,19 +396,22 @@ export default function Comment({ videoId }: CommentProps) {
   return <>
   <section className="space-y-5" aria-label="Comments">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><MessageCircle className="size-5 text-muted-foreground" /><h2 className="text-xl font-bold">{totalComments.toLocaleString()} comments</h2></div>
-      <div className="flex flex-wrap items-center gap-2">
+      {collapsible ? <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-2 text-left transition-colors hover:bg-muted/70">
+        <MessageCircle className="size-5 text-muted-foreground" /><span className="text-xl font-bold">{totalComments.toLocaleString()} comments</span>{expanded ? <ChevronUp className="ml-1 size-4 text-muted-foreground" /> : <ChevronDown className="ml-1 size-4 text-muted-foreground" />}
+      </button> : <div className="flex items-center gap-2"><MessageCircle className="size-5 text-muted-foreground" /><h2 className="text-xl font-bold">{totalComments.toLocaleString()} comments</h2></div>}
+      {(!collapsible || expanded) && <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="comment-sort" className="sr-only">Sort comments</label>
-        <select id="comment-sort" value={sort} onChange={(event) => { setLoading(true); setSort(event.target.value); }} className="h-9 rounded-full border border-border bg-background px-3 text-sm">
+        <select id="comment-sort" value={sort} onChange={(event) => setSort(event.target.value)} className="h-9 rounded-full border border-border bg-background px-3 text-sm">
           <option value="relevant">Most relevant</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="most-liked">Most liked</option>
         </select>
         <label htmlFor="comment-language" className="sr-only">Translate into</label>
         <select id="comment-language" value={preferredLanguage} onChange={(event) => chooseLanguage(event.target.value)} className="h-9 max-w-41 rounded-full border border-border bg-background px-3 text-sm" title="Preferred translation language">
           {LANGUAGES.map(([code, label]) => <option key={code} value={code}>Translate to {label}</option>)}
         </select>
-      </div>
+      </div>}
     </header>
 
+    {(!collapsible || expanded) && <div className="space-y-5">
     {notice && <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm"><span>{notice}</span><button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}><X className="size-4" /></button></div>}
 
     {user ? <form onSubmit={submitMainComment} className="flex gap-3 sm:gap-4">
@@ -406,7 +435,9 @@ export default function Comment({ videoId }: CommentProps) {
     {loading ? <div className="space-y-5" aria-label="Loading comments">{[0, 1, 2].map((item) => <div key={item} className="flex animate-pulse gap-3"><div className="size-10 rounded-full bg-muted" /><div className="flex-1 space-y-2 pt-1"><div className="h-3 w-36 rounded bg-muted" /><div className="h-3 w-3/4 rounded bg-muted" /></div></div>)}</div>
       : commentTree.length === 0 && !loadError ? <div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center"><MessageCircle className="mx-auto size-8 text-muted-foreground/50" /><p className="mt-3 font-medium">Start the conversation</p><p className="mt-1 text-sm text-muted-foreground">Be the first to share a thought about this video.</p></div>
         : <div className="space-y-6">{commentTree.map((comment) => renderComment(comment))}</div>}
+    {hasMore && <div className="flex justify-center pt-1"><Button type="button" variant="outline" className="cursor-pointer rounded-full" disabled={loadingMore} onClick={() => void loadComments(page + 1, true)}>{loadingMore ? "Loading comments…" : "Load more comments"}</Button></div>}
+    </div>}
   </section>
-  <ActionConfirmDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }} title="Delete this comment?" description="The comment will be removed. Replies will stay in the conversation." confirmLabel="Delete comment" onConfirm={async () => pendingDelete ? await removeComment(pendingDelete) : false} />
+  <ActionConfirmDialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null); }} title={pendingDelete?.isVideoOwner && !pendingDelete?.isOwner ? "Remove this comment?" : "Delete this comment?"} description={pendingDelete?.isVideoOwner && !pendingDelete?.isOwner ? "The comment will be hidden from your video. Its replies will stay in the conversation." : "The comment will be removed. Replies will stay in the conversation."} confirmLabel={pendingDelete?.isVideoOwner && !pendingDelete?.isOwner ? "Remove comment" : "Delete comment"} onConfirm={async () => pendingDelete ? await removeComment(pendingDelete) : false} />
   </>;
 }

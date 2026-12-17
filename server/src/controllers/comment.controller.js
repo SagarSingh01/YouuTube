@@ -5,6 +5,7 @@ import commentAuditModel from "../models/commentAudit.model.js";
 import commentCaptchaModel from "../models/commentCaptcha.model.js";
 import commentRateWindowModel from "../models/commentRateWindow.model.js";
 import commentReportModel from "../models/commentReport.model.js";
+import videoModel from "../models/video.model.js";
 import userModel from "../models/user.model.js";
 import { moderateComment, normalizeCommentText } from "../services/commentModeration.js";
 import { normalizeLanguage, translateText } from "../services/translation.js";
@@ -100,7 +101,7 @@ export function requireCommentModerator(req, res, next) {
     return next();
 }
 
-function mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId) {
+function mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId, videoOwnerId = "") {
     const account = comment.userid && typeof comment.userid === "object" ? comment.userid : null;
     const commentId = String(comment._id);
     const likes = comment.likes || [];
@@ -110,6 +111,7 @@ function mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId) 
     return {
         _id: comment.publicId,
         isOwner: Boolean(viewerId && toId(comment.userid) === viewerId),
+        isVideoOwner: Boolean(viewerId && videoOwnerId && viewerId === videoOwnerId),
         username: account?.username || (comment.usercommented || account?.name || "creator").toLowerCase().replace(/[^\p{L}\p{N}_.-]/gu, ""),
         displayName: account?.name || comment.usercommented || "Creator",
         profilePicture: account?.image || "",
@@ -206,21 +208,71 @@ export const getallcomment = async (req, res) => {
     const { videoid } = req.params;
     if (!validObjectId(videoid)) return res.status(400).json({ message: "Invalid video ID." });
     try {
-        const comments = await commentModel.find({ videoid })
-            .populate("userid", "name image username")
-            .populate("mentions", "username")
-            .lean();
-        await Promise.all(comments.map(ensureCommentPublicId));
-        const publicIdByInternalId = new Map(comments.map((comment) => [toId(comment._id), comment.publicId]));
-        const replyCounts = new Map();
-        comments.forEach((comment) => {
-            if (comment.parentComment) {
-                const parentId = toId(comment.parentComment);
-                replyCounts.set(parentId, (replyCounts.get(parentId) || 0) + 1);
+        const hasPagination = req.query.page !== undefined;
+        const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+        const limit = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 20));
+        const skip = (page - 1) * limit;
+        const filter = { videoid };
+        const [video, total, selectedIds] = await Promise.all([
+            videoModel.findById(videoid).select("uploader").lean(),
+            hasPagination ? commentModel.countDocuments(filter) : Promise.resolve(0),
+            hasPagination && ["most-liked", "relevant"].includes(req.query.sort)
+                ? commentModel.aggregate([
+                    { $match: { videoid: new mongoose.Types.ObjectId(videoid) } },
+                    { $addFields: {
+                        _likeCount: { $size: { $ifNull: ["$likes", []] } },
+                        _dislikeCount: { $size: { $ifNull: ["$dislikes", []] } },
+                    } },
+                    ...(req.query.sort === "most-liked" ? [] : [{ $addFields: { _relevance: { $subtract: ["$_likeCount", "$_dislikeCount"] } } }]),
+                    { $sort: req.query.sort === "most-liked"
+                        ? { _likeCount: -1, createdAt: -1, _id: -1 }
+                        : { _relevance: -1, createdAt: -1, _id: -1 } },
+                    { $skip: skip }, { $limit: limit }, { $project: { _id: 1 } },
+                ])
+                : null,
+        ]);
+        let comments;
+        if (hasPagination) {
+            if (selectedIds) {
+                const sortedIds = selectedIds.map((item) => String(item._id));
+                const selected = await commentModel.find({ _id: { $in: sortedIds } })
+                    .populate("userid", "name image username").populate("mentions", "username").lean();
+                const byId = new Map(selected.map((comment) => [toId(comment._id), comment]));
+                comments = sortedIds.map((id) => byId.get(id)).filter(Boolean);
+            } else {
+                comments = await commentModel.find(filter)
+                    .sort(req.query.sort === "oldest" ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 })
+                    .skip(skip).limit(limit)
+                    .populate("userid", "name image username").populate("mentions", "username").lean();
             }
-        });
+        } else {
+            comments = await commentModel.find(filter).populate("userid", "name image username").populate("mentions", "username").lean();
+        }
+        await Promise.all(comments.map(ensureCommentPublicId));
+        const missingParentIds = [...new Set(comments.map((comment) => toId(comment.parentComment)).filter((parentId) => parentId && !comments.some((comment) => toId(comment._id) === parentId)))];
+        const parentComments = missingParentIds.length ? await commentModel.find({ _id: { $in: missingParentIds } }).select("_id publicId").lean() : [];
+        await Promise.all(parentComments.map(ensureCommentPublicId));
+        const publicIdByInternalId = new Map([...comments, ...parentComments].map((comment) => [toId(comment._id), comment.publicId]));
+        const replyCounts = new Map();
+        if (comments.length) {
+            const ids = comments.map((comment) => comment._id);
+            const replyCountsByParent = await commentModel.aggregate([
+                { $match: { videoid: new mongoose.Types.ObjectId(videoid), parentComment: { $in: ids } } },
+                { $group: { _id: "$parentComment", count: { $sum: 1 } } },
+            ]);
+            replyCountsByParent.forEach((item) => replyCounts.set(toId(item._id), item.count));
+        }
         const viewerId = req.account ? String(req.account._id) : "";
-        return res.status(200).json(getSortedComments(comments, req.query.sort).map((comment) => mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId)));
+        const videoOwnerId = String(video?.uploader || "");
+        const sortedComments = hasPagination && req.query.sort === "relevant"
+            ? comments
+            : hasPagination && req.query.sort === "most-liked"
+                ? comments
+                : getSortedComments(comments, req.query.sort);
+        const publicComments = sortedComments.map((comment) => mapPublicComment(comment, viewerId, replyCounts, publicIdByInternalId, videoOwnerId));
+        return res.status(200).json(hasPagination
+            ? { comments: publicComments, page, limit, total, hasMore: page * limit < total }
+            : publicComments);
     } catch (error) {
         console.error("Get comments error:", error);
         return res.status(500).json({ message: "Unable to load comments." });
@@ -282,7 +334,20 @@ export const deletecomment = async (req, res) => {
     try {
         const current = await findCommentByKey(id);
         if (!current) return res.status(404).json({ message: "Comment not found." });
-        if (String(current.userid) !== String(req.account._id)) return res.status(403).json({ message: "You can delete only your own comments." });
+        const isAuthor = String(current.userid) === String(req.account._id);
+        if (!isAuthor) {
+            const ownedVideo = await videoModel.findOne({ _id: current.videoid, uploader: req.account._id, status: "active" }).select("_id").lean();
+            if (!ownedVideo) return res.status(403).json({ message: "You can remove comments only from your own videos." });
+            if (current.isDeleted || current.isHidden) return res.status(200).json({ comment: { _id: await ensureCommentPublicId(current), isHidden: true } });
+            const hidden = await commentModel.findOneAndUpdate(
+                { _id: current._id, isDeleted: false, isHidden: false },
+                { $set: { isHidden: true }, $inc: { version: 1 } },
+                { returnDocument: "after" },
+            );
+            if (!hidden) return res.status(409).json({ message: "This comment changed while you were moderating it. Refresh and try again." });
+            await audit({ actor: req.account._id, comment: hidden._id, video: hidden.videoid, action: "moderated", metadata: { action: "hidden-by-video-owner" } });
+            return res.status(200).json({ comment: { _id: await ensureCommentPublicId(hidden), isHidden: true } });
+        }
         if (current.isDeleted) return res.status(200).json({ comment: { _id: await ensureCommentPublicId(current), isDeleted: true } });
         if (Date.now() - new Date(current.createdAt || current.commentedon).getTime() > EDIT_WINDOW_MS) {
             return res.status(403).json({ message: "The delete window for this comment has ended." });

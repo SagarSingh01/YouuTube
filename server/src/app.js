@@ -13,6 +13,7 @@ import callRoutes from "./routes/call.routes.js"
 import membershipRoutes from "./routes/membership.routes.js"
 import { streamMedia } from "./controllers/video.controller.js"
 import downloadRoutes from "./routes/download.routes.js"
+import studioRoutes from "./routes/studio.routes.js"
 import { uploadDirectory } from "./lib/storagePaths.js";
 
 const app = express();
@@ -67,6 +68,7 @@ app.use("/api/progress", watchProgressRoutes);
 app.use("/api/calls", callRoutes);
 app.use("/api/membership", membershipRoutes);
 app.use("/api/downloads", downloadRoutes);
+app.use("/api/studio", studioRoutes);
 app.use("/api/video", videoRoutes);
 app.use("/api/comment", commentRoutes);
 app.use("/api/like", likeRoutes)

@@ -6,7 +6,6 @@ import { API } from "@/lib/AuthContext";
 import ChannelHeader from "@/components/ChannelHeader";
 import Channeltabs from "@/components/Channeltabs";
 import ChannelVideos from "@/components/ChannelVideos";
-import VideoUploader from "@/components/VideoUploader";
 
 interface Channel {
   _id: string;
@@ -25,6 +24,7 @@ function ChannelPageContent({ params }: { params: Promise<{ id: string }> }) {
   const [channel, setChannel] = useState<Channel | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [activeTab, setActiveTab] = useState("videos");
 
   useEffect(() => {
     let active = true;
@@ -41,7 +41,6 @@ function ChannelPageContent({ params }: { params: Promise<{ id: string }> }) {
 
   if (!channel || notFound) return <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-background px-5 md:ml-56"><div className="max-w-md text-center"><div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-muted text-2xl">📺</div><h1 className="text-2xl font-bold">This channel isn’t available</h1><p className="mt-2 text-sm text-muted-foreground">The channel may have been removed or the address may be incorrect.</p></div></main>;
 
-  const isOwner = Boolean(user?._id && channel.isOwner);
   const viewChannel = {
     ...channel,
     _id: channel._id,
@@ -55,9 +54,11 @@ function ChannelPageContent({ params }: { params: Promise<{ id: string }> }) {
     <div className="mx-auto max-w-7xl">
       <ChannelHeader key={channel._id} channel={viewChannel} user={user} />
       <div className="px-4 pb-12 sm:px-6">
-        <Channeltabs />
-        {isOwner && <div className="mt-6"><VideoUploader channelName={channel.name} /></div>}
-        <ChannelVideos channelId={channel._id} isOwner={isOwner} />
+        <Channeltabs activeTab={activeTab} onTabChange={setActiveTab} />
+        {activeTab === "about" ? <section className="mx-auto max-w-3xl space-y-5 py-8">
+          <div><h2 className="text-xl font-semibold">About this channel</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{channel.description || "This creator has not added a channel description yet."}</p></div>
+          <div className="grid gap-4 rounded-2xl border border-border bg-card p-5 text-sm sm:grid-cols-2"><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Channel handle</p><p className="mt-1 font-medium">@{(channel.handle || channel.name.replace(/\s+/g, "")).replace(/^@/, "")}</p></div><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Subscribers</p><p className="mt-1 font-medium">{Number(channel.subscribers || 0).toLocaleString()}</p></div></div>
+        </section> : <ChannelVideos channelId={channel._id} isCreator={Boolean(user?._id && channel.isOwner)} />}
       </div>
     </div>
   </main>;

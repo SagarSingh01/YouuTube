@@ -10,10 +10,8 @@ import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
-import { API } from "@/lib/AuthContext";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { channelAvatarColor } from "@/lib/channelStyle";
-import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 import ExpandableText from "@/components/ExpandableText";
 
 interface Video {
@@ -24,7 +22,6 @@ interface Video {
     filePath?: string;
     fileSize?: number | string;
     videoChannel: string;
-    isOwner?: boolean;
     isPremium?: boolean;
     views: number;
     like: number;
@@ -37,15 +34,10 @@ interface Video {
     channel?: { _id?: string; image?: string; name?: string };
 }
 
-interface VideocardProps {
-    video: Video;
-    onDeleted?: (videoId: string) => void;
-}
+interface VideocardProps { video: Video; }
 
-function Videocard({ video, onDeleted }: VideocardProps) {
+function Videocard({ video }: VideocardProps) {
     const [detailsOpen, setDetailsOpen] = useState(false);
-    const [deleting, setDeleting] = useState(false);
-    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [previewing, setPreviewing] = useState(false);
     const [duration, setDuration] = useState(Number(video.duration) || 0);
     const uploadedDate = video.createdAt && Number.isFinite(new Date(video.createdAt).getTime())
@@ -75,29 +67,6 @@ function Videocard({ video, onDeleted }: VideocardProps) {
         } catch {
             toast.error("Could not copy the link on this device.");
         }
-    }
-
-    async function removeVideo() {
-        if (!video.isOwner || deleting) return false;
-        setDeleting(true);
-        try {
-            await API.delete(`/api/video/${video._id}`);
-            onDeleted?.(video._id);
-            window.dispatchEvent(new CustomEvent("youutube:video-deleted", { detail: { videoId: video._id } }));
-            toast.success("Video removed from your channel.");
-            return true;
-        } catch (error) {
-            const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
-            toast.error(message || "Could not delete this video.");
-            return false;
-        } finally {
-            setDeleting(false);
-        }
-    }
-
-    function confirmRemoveVideo() {
-        if (!video.isOwner || deleting) return;
-        setDeleteDialogOpen(true);
     }
 
     return (
@@ -148,7 +117,6 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         <DropdownMenuItem onClick={() => setDetailsOpen(true)}>Video details</DropdownMenuItem>
                         {channelHref && <DropdownMenuItem render={<Link href={channelHref} />}>Open channel</DropdownMenuItem>}
                         <DropdownMenuItem onClick={() => void copyVideoLink()}>Copy video link</DropdownMenuItem>
-                        {video.isOwner && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={confirmRemoveVideo} disabled={deleting}>{deleting ? "Deleting..." : "Delete video"}</DropdownMenuItem></>}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -160,10 +128,9 @@ function Videocard({ video, onDeleted }: VideocardProps) {
                         <DialogDescription>{video.videoChannel} · {video.category || "Video"} · {uploadedDate}</DialogDescription>
                     </DialogHeader>
                     <ExpandableText text={video.description?.trim() || "No description added."} className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85" collapsedClassName="line-clamp-5" />
-                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{Number(video.views || 0).toLocaleString()} views</span>{video.minimumPlan && <span>· {video.minimumPlan} access</span>}{video.isOwner && <span>· Your channel</span>}</div>
+                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{Number(video.views || 0).toLocaleString()} views</span>{video.minimumPlan && <span>· {video.minimumPlan} access</span>}</div>
                 </DialogContent>
             </Dialog>
-            <ActionConfirmDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen} title={`Delete “${video.videoTitle}”?`} description="This permanently removes the video from your channel and cannot be undone." confirmLabel="Delete video" onConfirm={removeVideo} />
         </article>
     );
 }

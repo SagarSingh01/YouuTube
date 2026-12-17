@@ -20,8 +20,8 @@ export async function createOrUpdateChannel(req, res) {
                     name: name.trim(),
                     handle: name.trim().replace(/\s+/g, "").toLowerCase(),
                     description: String(description).trim().slice(0, 1000),
-                    image: owner.image || "",
                 },
+                $setOnInsert: { image: owner.image || "" },
             },
             { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
         );

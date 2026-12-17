@@ -8,18 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { API } from "@/lib/AuthContext";
+import { MEMBERSHIP_PLANS, VIDEO_CATEGORIES } from "@/lib/videoOptions";
 
 interface VideoUploaderProps {
     channelName: string;
 }
 
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
-const categories = [
-    "People & Blogs", "Education", "Entertainment", "Music", "Gaming", "Movies",
-    "News", "Sports", "Technology", "Comedy", "Science", "Travel", "Food",
-    "Fashion", "Autos & Vehicles", "Pets & Animals", "Howto & Style",
-];
-
 function readVideoDuration(file: File) {
     return new Promise<number>((resolve) => {
         const player = document.createElement("video");
@@ -47,7 +42,7 @@ export default function VideoUploader({ channelName }: VideoUploaderProps) {
     const [thumbnail, setThumbnail] = useState<File | null>(null);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
-    const [category, setCategory] = useState(categories[0]);
+    const [category, setCategory] = useState<string>("People & Blogs");
     const [tags, setTags] = useState("");
     const [visibility, setVisibility] = useState("public");
     const [minimumPlan, setMinimumPlan] = useState("Free");
@@ -159,13 +154,13 @@ export default function VideoUploader({ channelName }: VideoUploaderProps) {
             </div>
 
             <div className="space-y-4 rounded-2xl bg-muted/30 p-4 sm:p-5">
-                <div className="space-y-2"><Label htmlFor="video-category">Category</Label><select id="video-category" value={category} onChange={(event) => setCategory(event.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">{categories.map((item) => <option key={item}>{item}</option>)}</select></div>
+                <div className="space-y-2"><Label htmlFor="video-category">Category</Label><select id="video-category" value={category} onChange={(event) => setCategory(event.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">{VIDEO_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></div>
                 <div className="space-y-2"><Label htmlFor="video-visibility">Visibility</Label><select id="video-visibility" value={visibility} onChange={(event) => setVisibility(event.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="public">Public — anyone can watch</option><option value="unlisted">Unlisted — link access</option><option value="private">Private — only you</option></select></div>
-                <div className="space-y-2"><Label htmlFor="video-membership">Membership access</Label><select id="video-membership" value={minimumPlan} onChange={(event) => setMinimumPlan(event.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="Free">Free — anyone can watch</option><option value="Bronze">Bronze or higher</option><option value="Silver">Silver or Gold</option><option value="Gold">Gold only</option></select><p className="flex items-start gap-1.5 text-xs leading-5 text-muted-foreground"><Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />Viewers need the selected active membership to watch or download. You can always view your own upload.</p></div>
+                <div className="space-y-2"><Label htmlFor="video-membership">Membership access</Label><select id="video-membership" value={minimumPlan} onChange={(event) => setMinimumPlan(event.target.value)} className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">{MEMBERSHIP_PLANS.map((plan) => <option key={plan} value={plan}>{plan === "Free" ? "Free — anyone can watch" : `${plan} membership required`}</option>)}</select><p className="flex items-start gap-1.5 text-xs leading-5 text-muted-foreground"><Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />Viewers need the selected active membership to watch or download. You can always view your own upload.</p></div>
                 <input ref={thumbnailInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => setThumbnail(event.target.files?.[0] || null)} />
                 <div className="space-y-2"><Label>Thumbnail <span className="font-normal text-muted-foreground">(optional)</span></Label><button type="button" onClick={() => thumbnailInput.current?.click()} className="flex min-h-24 w-full items-center gap-3 rounded-xl border border-dashed border-border bg-background px-4 text-left hover:bg-muted/50">{thumbnail ? <><ImagePlus className="size-5 shrink-0 text-primary" /><span className="truncate text-sm">{thumbnail.name}</span></> : <><ImagePlus className="size-5 shrink-0 text-muted-foreground" /><span className="text-sm text-muted-foreground">Add a JPG, PNG or WebP image</span></>}</button></div>
                 {uploading && <div className="space-y-2"><div className="flex justify-between text-xs text-muted-foreground"><span>Uploading video…</span><span>{progress}%</span></div><Progress value={progress} className="h-2" /></div>}
-                <div className="rounded-xl border border-border bg-background/70 p-3 text-xs leading-5 text-muted-foreground">Videos are stored on this server. For a larger production library, connect durable object storage and a video transcoding service.</div>
+                <div className="rounded-xl border border-border bg-background/70 p-3 text-xs leading-5 text-muted-foreground">Your video and optional thumbnail are uploaded to the configured media storage before they are published.</div>
                 <Button type="submit" className="h-11 w-full rounded-xl" disabled={uploading || !file || !title.trim()}>{uploading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{uploading ? "Uploading…" : "Publish video"}</Button>
             </div>
         </form>}

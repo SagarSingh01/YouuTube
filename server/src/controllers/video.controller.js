@@ -292,8 +292,9 @@ export async function getChannelVideos(req, res) {
     try {
         const channel = await channelModel.findOne({ $or: [{ _id: channelOrOwnerId }, { owner: channelOrOwnerId }] }).select("owner").lean();
         const channelOwnerId = channel ? String(channel.owner) : channelOrOwnerId;
-        const isOwner = String(req.account?._id || "") === channelOwnerId;
-        const filter = { uploader: channelOwnerId, status: "active", ...(isOwner ? {} : { visibility: "public" }) };
+        // The public channel only contains public uploads. Private and unlisted
+        // videos are available from the authenticated Studio management route.
+        const filter = { uploader: channelOwnerId, status: "active", visibility: "public" };
         const videos = await keepPlayableVideos(await videoModel.find(filter).sort({ createdAt: -1 }).lean());
         return res.status(200).json({ videos: await attachChannelInfo(videos, req.account) });
     } catch (error) {

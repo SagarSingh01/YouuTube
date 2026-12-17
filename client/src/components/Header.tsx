@@ -124,7 +124,7 @@ function AccountMenu({ onCreateChannel }: { onCreateChannel: () => void }) {
                         </div>
                     </div>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem render={channelPath ? <Link href={`/channel/${channelPath}`} /> : undefined} onClick={channelPath ? undefined : onCreateChannel}><Video />{channelPath ? "YouuTube Studio" : "Create a channel"}</DropdownMenuItem>
+                    <DropdownMenuItem render={channelPath ? <Link href="/studio" /> : undefined} onClick={channelPath ? undefined : onCreateChannel}><Video />{channelPath ? "YouuTube Studio" : "Create a channel"}</DropdownMenuItem>
                     <DropdownMenuItem render={<Link href="/call/new" />}><UserRound />Start a video call</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem render={<Link href="/history" />}><History />History</DropdownMenuItem>

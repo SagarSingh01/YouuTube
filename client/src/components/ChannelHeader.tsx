@@ -1,16 +1,14 @@
 "use client"
 
 import Image from "next/image";
+import Link from "next/link";
 import {
-    Camera,
     CheckCircle2,
     MoreVertical,
-    Pencil,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import Channeldialogue from "@/components/Channeldialogue";
 import { API, useAuth } from "@/lib/AuthContext";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -52,7 +50,6 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
     const ownerId = typeof channel?.owner === "string" ? channel.owner : channel?.owner?._id;
 
     const isOwner = Boolean(channel?.isOwner || (userId && (channelId === userId || ownerId === userId)));
-    const [editOpen, setEditOpen] = useState(false);
     const [isSubscribed, setIsSubscribed] = useState(false);
     const [subscriptionLoading, setSubscriptionLoading] = useState(false);
     const [subscriberCount, setSubscriberCount] = useState(Math.max(0, Number(channel?.subscribers) || 0));
@@ -111,8 +108,6 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
         }
     }
 
-    const editChannel = () => setEditOpen(true);
-
     return (
         <>
         <section className="w-full">
@@ -131,18 +126,6 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                     <div className="absolute inset-0 bg-linear-to-br from-primary/20 via-muted to-primary/5" />
                 )}
 
-                {isOwner && (
-                    <Button
-                        type="button"
-                        size="icon"
-                        variant="secondary"
-                        onClick={editChannel}
-                        aria-label="Edit channel banner"
-                        className="absolute bottom-4 right-4 size-9 cursor-pointer rounded-full shadow-md"
-                    >
-                        <Camera className="size-4" />
-                    </Button>
-                )}
             </div>
 
             {/* Channel Information */}
@@ -167,16 +150,6 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                             )}
                         </div>
 
-                        {isOwner && (
-                            <button
-                                type="button"
-                                onClick={editChannel}
-                                aria-label="Edit channel picture"
-                                className="absolute bottom-1 right-1 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-secondary text-foreground shadow-sm transition-colors hover:bg-muted"
-                            >
-                                <Camera className="size-4" />
-                            </button>
-                        )}
                     </div>
 
                     {/* Channel Details */}
@@ -211,15 +184,9 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                 {/* Channel Actions */}
                 <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                     {isOwner ? (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={editChannel}
-                            className="cursor-pointer gap-2 rounded-full px-5"
-                        >
-                            <Pencil className="size-4" />
-                            Customize channel
-                        </Button>
+                        <Link href="/studio" className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-medium transition-colors hover:bg-muted">
+                            Manage channel in Studio
+                        </Link>
                     ) : (
                         <Button
                             type="button"
@@ -242,7 +209,6 @@ function ChannelHeader({ channel, user }: ChannelHeaderProps) {
                 </div>
             </div>
         </section>
-        {editOpen && <Channeldialogue isOpen={editOpen} onClose={() => setEditOpen(false)} mode="edit" channelData={{ name: channelName, description: channel.description || "" }} />}
         </>
     );
 }

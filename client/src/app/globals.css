@@ -140,6 +140,10 @@
   }
 }
 
+body.studio-body {
+  padding-bottom: 0 !important;
+}
+
 ::selection {
   background: color-mix(in oklch, var(--primary) 22%, transparent);
 }

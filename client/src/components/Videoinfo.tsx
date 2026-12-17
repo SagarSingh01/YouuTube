@@ -120,7 +120,7 @@ function Videoinfo({ video }: VideoInfoProps) {
         };
 
         checkStatuses();
-    }, [video._id, video.like, video.channel?._id, video.channel?.subscribers, user]);
+    }, [video._id, video.like, video.channel?._id, video.channel?.subscribers, user?._id]);
 
     async function handleSubscribe() {
         if (!user?._id) {

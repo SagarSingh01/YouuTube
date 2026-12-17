@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Videocard from "@/components/Videocard";
 import { API } from "@/lib/AuthContext";
+import Link from "next/link";
 
 interface Video {
     _id: string;
@@ -24,7 +25,7 @@ interface Video {
     channel?: { _id?: string; name?: string; image?: string; subscribers?: number };
 }
 
-export default function ChannelVideos({ channelId, isOwner = false }: { channelId: string; isOwner?: boolean }) {
+export default function ChannelVideos({ channelId, isCreator = false }: { channelId: string; isCreator?: boolean }) {
     const [videos, setVideos] = useState<Video[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -54,13 +55,14 @@ export default function ChannelVideos({ channelId, isOwner = false }: { channelI
     if (videos.length === 0) return <div className="px-4 py-16 text-center sm:px-6">
         <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-muted text-xl">▶</div>
         <p className="font-medium text-foreground">No videos here yet.</p>
-        <p className="mt-1 text-sm text-muted-foreground">{isOwner ? "Use the upload form above to publish your first video." : "Check back when this channel has shared something new."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{isCreator ? "Your published videos will appear here." : "Check back when this channel has shared something new."}</p>
+        {isCreator && <Link href="/studio/content" className="mt-4 inline-flex h-10 cursor-pointer items-center rounded-full bg-foreground px-5 text-sm font-medium text-background transition-colors hover:bg-foreground/85">Open Studio to upload</Link>}
     </div>;
 
     return <section className="mt-8">
         <div className="mb-5 flex items-end justify-between gap-3"><div><h2 className="text-lg font-semibold sm:text-xl">Videos</h2><p className="mt-1 text-xs text-muted-foreground">{videos.length} {videos.length === 1 ? "video" : "videos"}</p></div></div>
         <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-            {videos.map((video) => <Videocard key={video._id} video={{ ...video, isOwner }} onDeleted={(id) => setVideos((current) => current.filter((item) => item._id !== id))} />)}
+            {videos.map((video) => <Videocard key={video._id} video={video} />)}
         </div>
     </section>;
 }
